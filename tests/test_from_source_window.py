@@ -42,8 +42,25 @@ class Window(unittest.TestCase):
             self.assertEqual(hw.show(PAGE), "in your browser")
         self.assertEqual(self.browser.call_count, 2)
 
+    def test_only_the_pages_own_window_is_brought_back(self):
+        name, edge = "Persistence Harness", "Chrome_WidgetWin_1"
+        for title in (name, f"ALERT (2) {name}", f"Ready - {name}"):
+            self.assertTrue(hw.is_ours(title, edge, name), title)
+        self.assertFalse(hw.is_ours(f"{name} - Microsoft Edge", edge, name))
+        self.assertFalse(hw.is_ours(name, "MozillaWindowClass", name))
+
+    def test_an_open_page_is_not_opened_twice(self):
+        data = self.root / "Persistence Harness"
+        with (patch.object(hw, "answers", return_value=True), patch.object(hw, "show_icon"),
+              patch.object(hw, "bring_back", return_value=True) as back,
+              patch.object(hw, "show") as shown, patch("builtins.print")):
+            hw.open_page(data)
+        back.assert_called_once_with("Persistence Harness")
+        shown.assert_not_called()
+
     def test_the_page_opens_also_without_the_icon(self):
-        with patch.object(hw.subprocess, "Popen", side_effect=OSError(2, "gone")):
+        with patch.object(hw.subprocess, "Popen", side_effect=OSError(2, "gone")), \
+                patch("builtins.print"):
             hw.show_icon(self.root)
 
 
