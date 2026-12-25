@@ -435,6 +435,8 @@ class Background:
             h.store.set(PICTURES, queued)
             pictures = []
             blocks += h._shown(ctx, ["[pictures pending for lack of room]"])
+        for clock in h._clock_lines():
+            blocks += h._shown(ctx, [clock])
         self.append(ctx, blocks + pictures)
         if (
             result.opens is not None

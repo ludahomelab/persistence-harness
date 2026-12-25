@@ -64,7 +64,7 @@ class Own:
         return {NEWER: settings(self.data).get(NEWER, True) is not False}
 
     def _places(self) -> list[tuple[str, str]]:
-        found = [("Program", str(setup.ROOT.parent)), ("Data", str(self.data))]
+        found = [("Program", str(setup.PROGRAM)), ("Data", str(self.data))]
         if big := setup.big_folder(place.HERE):
             found.append(("Big files", str(big)))
         if unknown := self.unknown():

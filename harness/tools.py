@@ -20,6 +20,7 @@ from .naming import (
     SAVED,
     SAVED_LINES,
     Saved,
+    both,
     canonical,
     line_of,
     saved,
@@ -30,7 +31,7 @@ from .naming import (
 )
 from .control import host_log
 from .notes import NOTES_PATH, WRITING_KEY, NotesFile, NotesTooLarge, NotesVersion, NoTokenCount
-from .search import Searcher
+from .search import Filters, Searcher
 from .text import READ_MARK, held, marked, one_line, one_line_is, shown_day, unmarked
 from .world.files import (
     FileChanged,
@@ -826,10 +827,14 @@ class ToolBox:
     def _search(self, i: dict, ctx: Optional[int]) -> ToolResult:
 
 
+        # (Settings.search_skips_lookups) Its own earlier look-ups hold the words looked for
+        # and would crowd out what they were looking for.
+        lookups = both(("search", "read")) if self.s.search_skips_lookups else ()
         hits = self.searcher.search(
             i["query"],
             k=int(i.get("limit") or SEARCH_LIMIT),
             mode=i.get("mode") or "both",
+            filters=Filters(exclude_calls=lookups) if lookups else None,
             heads=True,
         )
         if not hits:

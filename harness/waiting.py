@@ -26,6 +26,9 @@ PC_HELD = SR.PC_HELD
 
 PC_HOLD_KEY = "pc_hold"
 
+# When the model was last shown the time.
+TIME_SHOWN_KEY = "time_shown"
+
 
 
 ALARM_SOON_SECONDS = 5.0
@@ -312,6 +315,21 @@ class Waiting:
             self._append_message(ctx, "user", blocks + self._turnover_blocks(ctx))
             self.store.set("idle_since", None)
 
+    def _clock_lines(self) -> list[str]:
+        """(Settings.clock_after_results_seconds) The time, to follow tool results when the
+        model has not been shown it for that long: calls that follow one another with no
+        pause bring no time line of their own. It goes after the results, so what a call
+        returned, and what was sent before, stay as they are. Call inside a transaction."""
+        every = self.s.clock_after_results_seconds
+        if not every:
+            return []
+        now = self.clock()
+        shown = self.store.get(TIME_SHOWN_KEY)
+        if shown is not None and 0 <= now - shown < every:
+            return []
+        self.store.set(TIME_SHOWN_KEY, now)
+        return [f"[time: {wake.fmt_ts(now, self.s.shown_timezone)}]"]
+
     def _result_events(self, ctx: int) -> list[dict]:
         """In the result transaction, give an alarm or successful watch its usual
         time line even when calls follow one another without a pause."""
@@ -423,6 +441,7 @@ class Waiting:
                 == wake.fmt_ts(now, self.s.shown_timezone)
             ),
         )
+        self.store.set(TIME_SHOWN_KEY, now)
         self.archive.append(
             A.WAKE,
             A.HARNESS,

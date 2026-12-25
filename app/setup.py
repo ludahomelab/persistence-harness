@@ -60,6 +60,9 @@ from harness import context_limits, endpoint, own_engine, place
 from harness.run_draft import MINUTE, usual_communication
 
 ROOT = Path(__file__).resolve().parents[1]
+# The program's own folder. Installed, ROOT is one version inside it. Run from a folder of its own,
+# the folder above is the person's, often their whole user folder.
+PROGRAM = ROOT.parent if place.INSTALLED else ROOT
 STATIC = ROOT / "ui" / "static"
 PAGE_FILES = {
     "setup.js": "text/javascript; charset=utf-8",
@@ -538,7 +541,7 @@ class Setup:
         path = Path(folder)
         if problems or path == self.data:
             return problems
-        if path.is_relative_to(ROOT.parent) or path.is_relative_to(self.data):
+        if path.is_relative_to(PROGRAM) or path.is_relative_to(self.data):
             return ["This folder belongs to the program itself. Choose another one."]
         try:
             marked = (path / MARK).read_text("utf-8").split("\n")[0].strip()
