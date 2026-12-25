@@ -60,6 +60,7 @@ _FORMS |= {10: (256, 84), 11: (256, 110), 12: (256, 144), 13: (256, 176), 14: (2
 _FORMS |= {20: (32, 18), 23: (256, 136), 30: (1, 2)}
 STRATA, SECTIONS, SECTION = b"STRATA\0\1", 0x20, 64
 _PICTURES, _LAYER, _DRAFT_LAYERS = 3, 256 * 32, 8
+WITH_WORDS, WORDS = "qwen4exp", "per_layer_token_embd.weight"
 HALF = "is not whole: it ends too early. Load it once more, or copy it again."
 
 
@@ -399,9 +400,25 @@ def _strata(model: Path) -> Found:
     return _with(Found("strata", name_of(model), _pack_need(model)), model, there)
 
 
+def _lacks_words(model: Path) -> bool:
+    """Whether the word table that llama.cpp wants of this kind of model is in none of its files."""
+    heads = [_gguf(piece, stamp(piece)) for piece in pieces(model)]
+    if heads[0].values.get("general.architecture") != WITH_WORDS:
+        return False
+    each = heads[0].told("embedding_length_per_layer_input")
+    return each > 0 and not any(WORDS in head.sizes for head in heads)
+
+
 def _llama(model: Path) -> Found:
     if lacking := [piece.name for piece in pieces(model) if not piece.is_file()]:
         raise NotAModel(f"The model comes in several files. Not found: {', '.join(lacking)}.")
+    if _lacks_words(model):
+        raise NotAModel(
+            f"{model.name} is only a part of its model: its word table is in another file."
+            " A program like Strata makes such a file for its own use, and llama.cpp cannot start"
+            " it. Choose the model as its maker offers it, with all its pieces"
+            " (-00001-of-00002.gguf and so on) in one folder."
+        )
     pictures = []
     for path in _walk(model.parent, 0):
         if path != model and path.suffix.lower() == ".gguf":

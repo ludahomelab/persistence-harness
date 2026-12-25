@@ -24,7 +24,7 @@ function jobCard(row, act) {
   el("div", { class: "muted", text: wait?.text || row.text }),
   load && el("progress", { max: load.total || 1, value: load.done, "aria-label": `Download of ${row.name}` }),
   load && el("div", { class: "small muted", text: `${gb(load.done)} of ${gb(load.total)}${load.speed && busy ? `, ${gb(load.speed)} a second${left}` : ""}${load.slow ? ". The maker's server is slow at the moment." : ""}` }),
-  problem && el("div", { class: "problem" }, problem.text, " ", problem.next, problem.details && el("details", {}, el("summary", { text: "Details" }), el("pre", { class: "block", text: problem.details }))));
+  problem && el("div", { class: "problem" }, problem.text, " ", problem.next, problem.details && el("details", { "data-job": row.id }, el("summary", { text: "Details", "aria-label": `Details: ${row.name}` }), el("pre", { class: "block", text: problem.details }))));
 }
 
 async function showModels(notice = "") {
@@ -32,6 +32,16 @@ async function showModels(notice = "") {
   const offers = el("section", { class: "part", hidden: true }), page = el("section", { id: "models-page", class: "wide-page" },
     el("div", { class: "page-head" }, el("p", { class: "muted", text: "The models a new run can use." }), el("span", { class: "card-actions" }, el("button", { id: "model-own", type: "button", text: "Add your own model", onclick: () => showModelFiles() }), el("button", { id: "model-cloud", type: "button", text: "Add a cloud model", onclick: () => showCloudAdd() }))), said, jobs, list, offers);
   let again = 0;
+  const drawn = new Map();
+  // Drawn anew only when it says something else: this page is asked every second, and what is opened, marked or scrolled in it has to stay.
+  const redraw = (box, rows, make) => {
+    const now = JSON.stringify(rows);
+    if (drawn.get(box) === now) return;
+    drawn.set(box, now);
+    const opened = [...box.querySelectorAll("details[open]")].map((one) => one.dataset.job);
+    box.replaceChildren(...make());
+    for (const one of box.querySelectorAll("details")) if (opened.includes(one.dataset.job)) one.open = true;
+  };
   const act = async (path, body, words = "") => {
     try { const now = await post(path.startsWith("/") ? path : `/api/models/${path}`, body, 60000); show(now); sayAt(said, [words, ...(now.stays || [])].filter(Boolean).join(" ")); }
     catch (e) { sayAt(said, refusal(e), true); read(); }
@@ -52,12 +62,12 @@ async function showModels(notice = "") {
   function show(now) {
     const at = document.activeElement?.getAttribute?.("aria-label"), focused = page.contains(document.activeElement);
     if (notice && !now.adding.length && said.textContent === notice) sayAt(said, "");        // (it is in the list now)
-    jobs.replaceChildren(...now.adding.map((row) => jobCard(row, act)));
-    list.replaceChildren(...(now.models.length ? now.models.map(model) : now.adding.length ? [] : [el("li", { class: "muted", text: "No models yet. Add one to make a run." })]));
+    redraw(jobs, now.adding, () => now.adding.map((row) => jobCard(row, act)));
+    redraw(list, [now.models, now.adding.length > 0], () => (now.models.length ? now.models.map(model) : now.adding.length ? [] : [el("li", { class: "muted", text: "No models yet. Add one to make a run." })]));
     const open = now.offers.filter((row) => !row.listed && !now.adding.some((one) => one.name === row.title));
     offers.hidden = !open.length;
-    offers.replaceChildren(el("h3", { text: "Models you can add" }), el("ul", { class: "cards" }, ...open.map(offer)));
-    if (focused && at) [...page.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === at)?.focus({ preventScroll: true });
+    redraw(offers, open, () => [el("h3", { text: "Models you can add" }), el("ul", { class: "cards" }, ...open.map(offer))]);
+    if (focused && at && !page.contains(document.activeElement)) [...page.querySelectorAll("button, summary")].find((b) => b.getAttribute("aria-label") === at)?.focus({ preventScroll: true });
     clearTimeout(again);
     if (now.adding.length) again = setTimeout(() => { if (page.isConnected) read(); }, 1000);
   }

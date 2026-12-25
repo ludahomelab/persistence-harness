@@ -95,6 +95,36 @@ class ByModel(unittest.TestCase):
         file.write_bytes(head + raw + bytes(73728))
         return file
 
+    def gguf(self, name, tensors, kind="qwen4exp", each=128):
+        def text(value):
+            return struct.pack("<Q", len(value)) + value.encode()
+
+        values = text("general.architecture") + struct.pack("<I", 8) + text(kind)
+        values += text(f"{kind}.embedding_length_per_layer_input") + struct.pack("<II", 4, each)
+        places = b"".join(text(one) + struct.pack("<IQIQ", 1, 8, 0, at * 32)
+                          for at, one in enumerate(tensors))
+        head = b"GGUF" + struct.pack("<IQQ", 3, len(tensors), 2) + values + places
+        file = self.root / name
+        file.write_bytes(head + bytes(-len(head) % 32) + bytes(32 * len(tensors)))
+        return file
+
+    def test_a_model_without_its_word_table_is_refused_at_once(self):
+        file = self.gguf("trunk40-Q8_0.gguf", ["blk.0.attn_q.weight"])
+        with self.assertRaisesRegex(model_files.NotAModel, "word table is in another file"):
+            model_files.look(file, {})
+
+    def test_a_word_table_in_the_file_or_a_later_piece_is_enough(self):
+        whole = self.gguf("whole.gguf", ["blk.0.attn_q.weight", model_files.WORDS])
+        self.assertEqual(model_files.look(whole, {}).kind, "gguf")
+        first = self.gguf("two-00001-of-00002.gguf", ["blk.0.attn_q.weight"])
+        self.gguf("two-00002-of-00002.gguf", [model_files.WORDS])
+        self.assertEqual(model_files.look(first, {}).kind, "gguf")
+
+    def test_other_models_need_no_word_table(self):
+        for name, given in (("a.gguf", {"kind": "llama"}), ("b.gguf", {"each": 0})):
+            file = self.gguf(name, ["blk.0.attn_q.weight"], **given)
+            self.assertEqual(model_files.look(file, {}).kind, "gguf")
+
     def plan(self, engine, *, nemo=False):
         return Plan(self.root, self.root, {}, engine, None, None, self.root / "model", None,
                     False, False, 8, 32768, alone=True, nemo=nemo)
