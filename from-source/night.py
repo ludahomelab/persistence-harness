@@ -58,9 +58,12 @@ NOT_GAMES = (
     "\\steamworks shared\\", "\\epic games\\launcher\\", "\\epic games\\epic online services\\",
     "\\riot games\\riot client\\", "crashhandler", "crashpad",
 )
-OWN_PROGRAMS = {      # what the harness itself puts on the card or runs
+MACHINES = {"qemu-system-x86_64.exe", "qemu-system-x86_64w.exe"}     # the model's computer
+# Model servers. One that the harness started is its own by its parents. Another one is not,
+# except while the run has none of its own on the card: then it may be the server it talks to.
+MODEL_SERVERS = {
     "llama-server.exe", "llama-fit-params.exe", "koboldcpp.exe", "strata.exe",
-    "strata-vision.exe", "qemu-system-x86_64.exe", "qemu-system-x86_64w.exe",
+    "strata-vision.exe", "strata-nemochonk.exe",
 }
 DESKTOP = {"dwm.exe", "csrss.exe", "system"}
 
@@ -72,6 +75,8 @@ class Process:
     pid: int
     name: str
     path: str = ""
+    parent: int = 0
+    born: int = 0          # when it was started; 0 where Windows does not tell it
 
 
 def processes() -> list[Process]:
@@ -95,6 +100,7 @@ def processes() -> list[Process]:
     kernel.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
     kernel.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR,
                                                   ctypes.POINTER(w.DWORD)]
+    kernel.GetProcessTimes.argtypes = [w.HANDLE, *[ctypes.POINTER(w.FILETIME)] * 4]
     kernel.CloseHandle.argtypes = [w.HANDLE]
 
     snapshot = kernel.CreateToolhelp32Snapshot(0x2, 0)
@@ -106,13 +112,17 @@ def processes() -> list[Process]:
         entry.dwSize = ctypes.sizeof(Entry)
         more = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
         while more:
-            one = Process(entry.th32ProcessID, entry.szExeFile)
+            one = Process(entry.th32ProcessID, entry.szExeFile,
+                          parent=entry.th32ParentProcessID)
             handle = kernel.OpenProcess(0x1000, False, one.pid)
             if handle:
                 text = ctypes.create_unicode_buffer(1024)
                 size = w.DWORD(1024)
                 if kernel.QueryFullProcessImageNameW(handle, 0, text, ctypes.byref(size)):
                     one.path = text.value
+                times = [w.FILETIME() for _ in range(4)]
+                if kernel.GetProcessTimes(handle, *map(ctypes.byref, times)):
+                    one.born = times[0].dwHighDateTime << 32 | times[0].dwLowDateTime
                 kernel.CloseHandle(handle)
             found.append(one)
             more = kernel.Process32NextW(snapshot, ctypes.byref(entry))
@@ -187,10 +197,27 @@ def per_program(counters) -> dict[int, float]:
     return found
 
 
-def ours_already(process: Process, folders) -> bool:
+def in_folders(process: Process, folders) -> bool:
     path = process.path.lower()
-    return process.name.lower() in OWN_PROGRAMS or any(
-        path.startswith(str(folder).lower().rstrip("\\/") + os.sep) for folder in folders)
+    return any(path.startswith(str(folder).lower().rstrip("\\/") + os.sep) for folder in folders)
+
+
+def ours_already(process: Process, names: dict[int, Process], folders) -> bool:
+    """Whether the harness runs it: from its own folders, or started by a program that does. An
+    engine can lie elsewhere: NemoChonk's is the one that Strata installed."""
+    if process.name.lower() in MACHINES:
+        return True
+    passed = set()
+    while process.pid not in passed:
+        if in_folders(process, folders):
+            return True
+        passed.add(process.pid)
+        parent = names.get(process.parent)
+        # Windows gives the number of an ended program to a new one: that is no parent.
+        if parent is None or process.born and parent.born > process.born:
+            return False
+        process = parent
+    return False
 
 
 def game_program(running: list[Process], settings: dict) -> str:
@@ -207,19 +234,24 @@ def game_program(running: list[Process], settings: dict) -> str:
     return ""
 
 
-def card_use(use: dict[int, float] | None, running: list[Process], settings: dict, folders):
+def card_use(use: dict[int, float] | None, running: list[Process], settings: dict, folders,
+             going: bool = False):
     """(percent used by everything but the harness, name and percent of the busiest program
-    that could be a game), or None where the card cannot be read."""
+    that could be a game), or None where the card cannot be read. `going`: night mode's run is."""
     if use is None:
         return None
     names = {process.pid: process for process in running}
     never = [word.lower() for word in (*NOT_GAMES, *settings["not_games"])]
+    ours = {pid for pid in use if pid in names and ours_already(names[pid], names, folders)}
+    attached = going and not ours        # it may use a model server that somebody else started
     total, top = 0.0, ("", 0.0)
     for pid, percent in use.items():
         process = names.get(pid, Process(pid, f"program {pid}"))
         name, path = process.name.lower(), process.path.lower()
-        if ours_already(process, folders) or any(word == name or word in path for word in never):
+        if pid in ours or any(word == name or word in path for word in never):
             continue          # the harness, and what is known never to be a game
+        if attached and name in MODEL_SERVERS:
+            continue
         total += percent
         if name not in DESKTOP and percent > top[1]:
             top = (process.name, percent)
@@ -523,11 +555,11 @@ def own_folders() -> list:
     return [ROOT, hw.data_folder()]
 
 
-def sample(card: Card | None, settings: dict):
+def sample(card: Card | None, settings: dict, going: bool = False):
     """(game found by its folder, card use)"""
     running = processes()
     use = card.read() if card else None
-    return game_program(running, settings), card_use(use, running, settings, own_folders())
+    return game_program(running, settings), card_use(use, running, settings, own_folders(), going)
 
 
 def open_card(say: bool = True) -> Card | None:
@@ -595,7 +627,7 @@ def watch(any_hour: bool = False) -> int:
                     log("COULD NOT stop the run. Use stop-for-gaming.cmd.")
                     return 1
             card = card or open_card(say=False)
-            game, use = sample(card, settings)
+            game, use = sample(card, settings, bool(memory.get("ours")))
             now = night.tick(time.monotonic(), dt.datetime.now(), game, use, off)
             if now != said:
                 log(now)
