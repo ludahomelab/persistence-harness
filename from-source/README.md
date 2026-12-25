@@ -21,7 +21,7 @@ program's page server on Linux only. The author has not tried AMD cards (see
 
    ```
    cd $env:USERPROFILE
-   git clone https://github.com/kajjeb/persistence-harness
+   git clone https://github.com/ludahomelab/persistence-harness
    cd persistence-harness
    explorer from-source
    ```
