@@ -951,7 +951,11 @@ class Work:
 
         file = [[str(one), *model_files.stamp(one)] for one in own] or [plan.model]
         return [
-            str(nemochonk.runtime()[1] if plan.nemo else plan.engine_folder(self.tools.parts)),
+            str(
+                nemochonk.runtime(plan.folder / "engine")[1]
+                if plan.nemo
+                else plan.engine_folder(self.tools.parts)
+            ),
             *file,
             plan.threads,
             plan.context,
@@ -1052,6 +1056,7 @@ class Work:
             port = self._port()
             self.tools.room([*self._files(), *([plan.vision] if plan.vision else [])])
             try:
+                nemochonk.keep(plan.folder / "engine")
                 values = nemochonk.program(
                     plan.folder / "engine" / "profiles", plan.file, plan.vision, plan.context, port
                 )
@@ -1141,7 +1146,9 @@ class Work:
         if plan.engine:
             home = plan.engine_folder(self.tools.parts)
             program = strata.PYTHON if plan.strata else engine.PROGRAM
-            executable = nemochonk.runtime()[0] / "python/python.exe" if plan.nemo else home / program
+            executable = home / program
+            if plan.nemo:
+                executable = nemochonk.runtime(plan.folder / "engine")[0] / "python/python.exe"
             values |= {"engine": executable, "model": tuning["file"]}
             values["vision"] = tuning["vision"]
         if plan.machine:

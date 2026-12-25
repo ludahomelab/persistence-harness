@@ -1,5 +1,6 @@
 """Run with the source runtime using python -m unittest discover -s tests."""
 import json
+import shutil
 import struct
 import tempfile
 import unittest
@@ -79,6 +80,15 @@ class PackTests(unittest.TestCase):
                     (control / file).parent.mkdir(parents=True, exist_ok=True)
                     (control / file).touch()
             self.assertEqual(nemochonk.runtime()[0].name, "0.1.10")
+
+            engines = self.root / "ours"
+            self.assertEqual(nemochonk.runtime(engines), nemochonk.runtime())
+            nemochonk.keep(engines)
+            kept = nemochonk.runtime(engines)
+            self.assertTrue(all(one.is_relative_to(engines) and one.exists() for one in kept))
+            shutil.rmtree(components)
+            nemochonk.keep(engines)
+            self.assertEqual(nemochonk.runtime(engines), kept)
 
     def test_truncated_frame(self):
         model = self.pack("truncated.strata", {"architecture": model_files.NEMO})

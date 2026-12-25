@@ -630,13 +630,13 @@ class Models:
         plan = self._bare(engine=kind, context=context, named=name)
         plan, files = self._with_files(plan, found, ask)
         if found.kind == "nemochonk":
-            nemochonk.runtime()
+            nemochonk.runtime(self._engines)
             nemochonk.check(plan.file, plan.vision)
             plan = replace(plan, nemo=True)
         listed = items(plan, self.out.tools, plan.own) if kind else []
         title = parts[kind]["title"] if kind else ""
         if plan.nemo:
-            title = "NemoChonk (installed Strata Terminal)"
+            title = "NemoChonk (a copy of the installed Strata, about 1 GB)"
         shown = {
             "name": name,
             "engine": {"title": title, "why": self._why(kind)},
