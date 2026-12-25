@@ -191,8 +191,9 @@ def installer_command(build: Build) -> list[str]:
     work, logs = build.work.as_posix(), (build.machine / "logs").as_posix()
     disk = f"file={work}/clean.qcow2,if=virtio,format=qcow2,cache=writeback,discard=unmap"
     say = "auto=true priority=critical language=en country=US locale=en_US.UTF-8 keymap=us"
+    # Hide VMX, which can make WHPX pause the VM.
     machine = (
-        "-name guest-build -nodefaults -no-user-config -machine q35 -accel whpx -cpu max"
+        "-name guest-build -nodefaults -no-user-config -machine q35 -accel whpx -cpu max,-vmx"
         f" -smp {CPUS} -m {MEMORY_MB} -rtc base=utc -no-reboot"
         " -nic none -device VGA,xres=1280,yres=800 -display none"
     )
@@ -207,6 +208,12 @@ def installer_command(build: Build) -> list[str]:
     ]
 
 
+def _unexpected_vp_exit(log: Path) -> bool:
+    with contextlib.suppress(OSError):
+        return b"Unexpected VP exit code" in log.read_bytes()
+    return False
+
+
 def _run_installer(build: Build, cancelled: Callable[[], bool]) -> None:
     """Run it to its end. It cannot outlive this program (Job Object)."""
     log = build.machine / "logs" / "install-qemu.log"
@@ -215,7 +222,16 @@ def _run_installer(build: Build, cancelled: Callable[[], bool]) -> None:
         process = winproc.spawn(installer_command(build), str(log), job=job)
         try:
             seen, moved = None, time.monotonic()
-            while (code := process.wait(1)) is None:
+            while True:
+                code = process.wait(1)
+                if _unexpected_vp_exit(log):
+                    if code is None:
+                        process.abort()
+                    raise BuildError(
+                        "QEMU reported an Unexpected VP exit code under WHPX. See install-qemu.log."
+                    )
+                if code is not None:
+                    break
                 size = (build.work / "clean.qcow2").stat().st_size
                 if size != seen:
                     seen, moved = size, time.monotonic()
