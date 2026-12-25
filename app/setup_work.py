@@ -27,6 +27,7 @@ from app import (
     hardware,
     machine,
     model_files,
+    nemochonk,
     ours,
     setup_engine,
     strata,
@@ -236,10 +237,11 @@ class Plan:
     named: str = ""
     alone: bool = False
     agreed: frozenset | None = None
+    nemo: bool = False
 
     @property
     def strata(self) -> bool:
-        return strata.is_one(self.engine)
+        return not self.nemo and strata.is_one(self.engine)
 
     @property
     def vm(self) -> Path:
@@ -283,7 +285,7 @@ class Plan:
         loaded = self.folder / "engine" / "parts"
         if not tools.runtime()["installed"]:
             found.append(("vc-runtime", loaded))
-        if self.engine:
+        if self.engine and not self.nemo:
             found += [
                 (name, loaded) for name in (*parts[self.engine].get("needs", ()), self.engine)
             ]
@@ -539,7 +541,7 @@ class Work:
         loading = [self._loading(name, folder) for name, folder in plan.wanted(self.tools)]
         late = [task for task in loading if task.id == "embed" or task.id in self._large()]
         rows += [task for task in loading if task not in late]
-        if plan.engine:
+        if plan.engine and not plan.nemo:
             home = plan.engine_folder(parts)
             rows.append(
                 Task(
@@ -560,7 +562,7 @@ class Work:
                 )
             ]
         rows.append(Task("admin", "Looking at what Windows lacks", lambda: False, self._admin))
-        if plan.engine:
+        if plan.engine and not plan.nemo:
             title = "Looking whether the engine runs here"
             rows.append(Task("engine-check", title, self._checked, self._check_engine))
         rows += late
@@ -949,7 +951,7 @@ class Work:
 
         file = [[str(one), *model_files.stamp(one)] for one in own] or [plan.model]
         return [
-            str(plan.engine_folder(self.tools.parts)),
+            str(nemochonk.runtime()[1] if plan.nemo else plan.engine_folder(self.tools.parts)),
             *file,
             plan.threads,
             plan.context,
@@ -1046,6 +1048,22 @@ class Work:
 
     def _engine(self) -> None:
         plan = self.plan
+        if plan.nemo:
+            port = self._port()
+            self.tools.room([*self._files(), *([plan.vision] if plan.vision else [])])
+            try:
+                values = nemochonk.program(
+                    plan.folder / "engine" / "profiles", plan.file, plan.vision, plan.context, port
+                )
+            except model_files.NotAModel as error:
+                raise WorkError("own-model", str(error)) from None
+            own = self._try_program(values, values["model"])
+            self._note(model_port=port, tuning={
+                **own, "for": self._asked(), "file": str(plan.file),
+                "vision": str(plan.vision or ""), "context": plan.context,
+                "words": "NemoChonk with Strata Terminal", "note": own["said"],
+            })
+            return
         if plan.strata:
             self._strata()
             return
@@ -1088,15 +1106,17 @@ class Work:
     def _own_model(self, model: engine.Model, tuning: engine.Tuning) -> dict:
         """The user's own file is started once more exactly as a run will start it, and asked for
         all a run needs. What it cannot do is said; without tool calls it is refused."""
+        settings = model.settings(tuning, self.plan.data / "host" / "engine", self.plan.data / "world")
+        return self._try_program(setup_engine.of_model(settings, model.file.stem), "")
+
+    def _try_program(self, values: dict, name: str) -> dict:
         plan = self.plan
         self._tell("work", "Trying your model: tools, thinking, pictures, context", now=True)
         self._load = SimpleNamespace(stop=setup_engine.stop)
         try:
             self._check()
-            settings = model.settings(tuning, plan.data / "host" / "engine", plan.data / "world")
-            values = setup_engine.of_model(settings, model.file.stem)
             shown = setup_engine.shown_start(values, plan.data)
-            asked = ("", values["context"], values["vision"])
+            asked = (name, values["context"], values["vision"])
             good, words, *more = self.tools.own_model(shown, *asked)
             self._check()
             answer = more[0] if more else {}
@@ -1121,7 +1141,8 @@ class Work:
         if plan.engine:
             home = plan.engine_folder(self.tools.parts)
             program = strata.PYTHON if plan.strata else engine.PROGRAM
-            values |= {"engine": home / program, "model": tuning["file"]}
+            executable = nemochonk.runtime()[0] / "python/python.exe" if plan.nemo else home / program
+            values |= {"engine": executable, "model": tuning["file"]}
             values["vision"] = tuning["vision"]
         if plan.machine:
             values |= {"machine": plan.vm, "ssh port": self.kept["ssh_port"]}

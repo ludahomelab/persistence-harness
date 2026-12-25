@@ -106,6 +106,10 @@ def _started(row: dict, sure: bool = False) -> list[str]:
     if engine.start is None:
         return []
     program, *args = engine.line()
+    # Terminal receives the model through its profile instead of a positional argument.
+    model = engine.start["model_file"]
+    if model.lower().endswith(".strata") and "serve.server" in args:
+        return [program, model]
     return [program, *(arg for arg in args if re.fullmatch(r"[A-Za-z]:.+\.gguf", arg, re.I))]
 
 

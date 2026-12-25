@@ -34,6 +34,7 @@ from app import (
     hardware,
     machine,
     model_files,
+    nemochonk,
     ours,
     setup_engine,
     strata,
@@ -599,6 +600,14 @@ class Setup:
         except model_files.NotAModel as why:
             raise Refused(str(why)) from None
 
+    def _nemo(self, model: dict) -> bool:
+        # Keep the page usable when a previously chosen file disappears.
+        # _see_model reports the error and blocks installation.
+        if model.get("file", "").lower().endswith(".strata"):
+            with suppress(Refused):
+                return self._found(model["file"]).kind == "nemochonk"
+        return False
+
     def _kind(self, model: dict) -> str | None:
         """Which engine this model needs: Strata's kind, or None for llama.cpp."""
         if "part" in model:
@@ -760,6 +769,15 @@ class Setup:
             shown["notes"] = ["Your own engine brings its model."]
             return shown, [], True
         shown["fits"], problems = self._suits(looks), []
+        if taken.get("file", "").lower().endswith(".strata"):
+            try:
+                if self._found(taken["file"]).kind == "nemochonk":
+                    nemochonk.runtime()
+                    vision = Path(taken["vision"]) if taken.get("vision") else None
+                    nemochonk.check(Path(taken["file"]), vision)
+                    shown["notes"] = ["NemoChonk uses the installed Strata Terminal directly."]
+            except (Refused, model_files.NotAModel) as error:
+                problems.append(_problem("file", str(error)))
         for name in ("file", "vision"):
             if (file := taken.get(name)) and not Path(file).is_file():
                 problems.append(_problem(name, f"This file is not there any more: {file}"))
@@ -822,6 +840,8 @@ class Setup:
                 default=context_limits.MIN_WINDOW,
             ),
         }
+        if self._nemo(self._model(looks)):
+            proposed["context"] = context_limits.MIN_WINDOW
         size = hardware.machine_size(seen["processor"]["threads"], seen["memory"]["usable_gb"])
         shown = {
             "values": values or {},
@@ -836,8 +856,10 @@ class Setup:
             "machine": {"cpus": size["cpus"], "memory_gb": size["memory_mb"] // 1024},
         }
         if tuning:
-            tried = f"Tried once: {tuning['speed']} tokens a second."
-            shown["notes"] = [tuning["words"] if "row" in tuning else tried, tuning["note"]]
+            tried = tuning["words"]
+            if "speed" in tuning and "row" not in tuning:
+                tried = f"Tried once: {tuning['speed']} tokens a second."
+            shown["notes"] = [tried, tuning["note"]]
             shown["notes"] += [f"{row['what']}: {row['text']}" for row in self._limits()]
             shown["notes"] = [note for note in shown["notes"] if note]
         if self._server():
@@ -891,6 +913,7 @@ class Setup:
             engine=None if server else self._engine_part(looks),
             server=server,
             model=model.get("part"),
+            nemo=self._nemo(model),
             file=Path(model["file"]) if "file" in model else None,
             vision=Path(model["vision"]) if model.get("vision") else None,
             machine=computer["wanted"],
@@ -945,6 +968,8 @@ class Setup:
             changes["makers"] = (
                 "The files come from their makers' servers, and from others these pass on to."
             )
+        if plan.nemo:
+            changes["strata"] = "The installed Strata Terminal starts NemoChonk on this PC."
         if plan.strata:
             changes["strata"] = (
                 "The model is made ready once with Strata's own tools from the archive in the list,"
@@ -1012,7 +1037,7 @@ class Setup:
                     known = titles | known
         for name, folder in plan.wanted(tools):
             coming |= {folder / file["name"] for file in tools.parts[name]["files"]}
-        if plan.engine:
+        if plan.engine and not plan.nemo:
             programs = strata.PROGRAMS if plan.strata else (engine.PROGRAM,)
             coming |= {plan.engine_folder(tools.parts) / program for program in programs}
         needed = first_run.needed(self.data)
