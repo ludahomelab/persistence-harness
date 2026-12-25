@@ -6,10 +6,10 @@
    "id": "llama-cuda13",
    "title": "Model engine for NVIDIA cards (CUDA 13.5)",
    "maker": "ggml-org (llama.cpp)",
-   "version": "b13171",
+   "version": "b13710",
    "licence": {
     "name": "MIT",
-    "url": "https://github.com/ggml-org/llama.cpp/blob/b13171/LICENSE"
+    "url": "https://github.com/ggml-org/llama.cpp/blob/b13710/LICENSE"
    },
    "kind": "zip",
    "needs": [
@@ -17,12 +17,12 @@
    ],
    "files": [
     {
-     "name": "llama-b13171-bin-win-cuda-13.5-x64.zip",
+     "name": "llama-b13710-bin-win-cuda-13.5-x64.zip",
      "urls": [
-      "https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-cuda-13.5-x64.zip"
+      "https://github.com/ggml-org/llama.cpp/releases/download/b13710/llama-b13710-bin-win-cuda-13.5-x64.zip"
      ],
-     "size": 236039904,
-     "sha256": "a3dda258640781774c571ad944708a854f8058970c5a64494c8e9af7d13b106a",
+     "size": 229816873,
+     "sha256": "51e30389b85f3083927a469807a6956231b98caad567899dc2a7bc5ff87fc1c7",
      "hash_from": "published by the maker (digest of the GitHub release asset)"
     }
    ]
