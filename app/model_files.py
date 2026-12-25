@@ -7,9 +7,9 @@
                             nothing is refused because of it
     lists(folder)           the models in a folder, for choosing one
 
-Only the heads of files are read: a GGUF says there what it holds, and a .strata where its sections
-lie. So a half file is found before anything is done with it."""
+Read the header and, for a Strata pack, the compressed manifest. So a half file is found before anything is done with it."""
 
+import json
 import mmap
 import os
 import re
@@ -137,6 +137,52 @@ def _head(read: gguf.Reader, whole: int) -> gguf.Head:
 
 
 
+
+
+NEMO = "nemochonk_mistral5_nano_95b_a7b"
+NEMO_VISION = "nemochonk_pixtral_vision_30l"
+MAX_MANIFEST = 8 * 1024 * 1024
+
+
+def architecture(path: Path) -> str:
+    """Section zero is one Zstandard frame followed by alignment padding."""
+    return _architecture(path, stamp(path))
+
+
+@lru_cache(maxsize=128)
+def _architecture(path: Path, identity: tuple) -> str:
+    try:
+        from compression import zstd
+    except ImportError:
+        raise NotAModel("Use the bundled Python 3.14 runtime to read Strata packs.") from None
+    try:
+        with path.open("rb") as stream:
+            head = stream.read(SECTIONS + SECTION)
+            offset, size = struct.unpack_from("<QQ", head, SECTIONS)
+            if (not head.startswith(STRATA) or not 0 < size <= MAX_MANIFEST
+                    or not identity or offset + size > identity[0]):
+                raise ValueError
+            stream.seek(offset)
+            decoder = zstd.ZstdDecompressor(options={zstd.DecompressionParameter.window_log_max: 23})
+            raw = decoder.decompress(stream.read(size), MAX_MANIFEST)
+            if not decoder.eof:
+                raise ValueError
+            manifest = json.loads(raw)
+            if not isinstance(manifest, dict):
+                raise ValueError
+    except (ValueError, OSError, struct.error, zstd.ZstdError, RecursionError):
+        raise NotAModel(f"Cannot read the Strata manifest in {path.name}. Check the pack.") from None
+    arch = manifest.get("architecture")
+    if arch in (NEMO, NEMO_VISION, NEMO + "_dmtp5"):
+        return arch
+    cfg = manifest.get("config")
+    if isinstance(cfg, dict) and isinstance(cfg.get("text_config"), dict):
+        if (cfg.get("model_type") == "qwen4_moe"
+                and cfg["text_config"].get("model_type") == "qwen4_moe_text"):
+            return "qwen4"
+    raise NotAModel(
+        f"Unsupported Strata architecture in {path.name}. Choose a Qwen4 or NemoChonk Nano 95B pack."
+    )
 
 
 def _strata_role(path: Path) -> str:
@@ -317,7 +363,26 @@ def _nearest(model: Path, files: list[Path]) -> list[Path]:
     return sorted(files, key=alike)
 
 
+def _is_nemo_shard(path: Path) -> bool:
+    # Qwen sidecars need not have a full model config.
+    with suppress(NotAModel):
+        return architecture(path) in (NEMO_VISION, NEMO + "_dmtp5")
+    return False
+
+
 def _strata(model: Path) -> Found:
+    family = architecture(model)
+    if family == NEMO:
+        pictures = []
+        for path in _walk(model.parent, 1):
+            if path.suffix.lower() == ".strata" and path != model:
+                with suppress(NotAModel):
+                    if architecture(path) == NEMO_VISION:
+                        pictures.append(path)
+        return _with(Found("nemochonk", name_of(model), _pack_need(model, 1.75)),
+                     model, {"pictures": pictures} if pictures else {})
+    if family != "qwen4":
+        raise NotAModel("Select the main model, not the draft or vision shard.")
     there: dict[str, list[Path]] = {name: [] for name in BESIDE}
     for path in _walk(model.parent, 1):
         if path.name == TOKENIZER[0]:
@@ -326,6 +391,8 @@ def _strata(model: Path) -> Found:
         elif path != model and path.suffix.lower() in ENDINGS:
             with suppress(NotAModel):
                 if (kind := role(path)) != "model":
+                    if path.suffix.lower() == ".strata" and _is_nemo_shard(path):
+                        continue
                     there[kind].append(path)
 
     there["pictures"] = [one for one in there["pictures"] if one.suffix.lower() == ".strata"]

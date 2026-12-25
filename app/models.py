@@ -32,6 +32,7 @@ from app import (
     first_run,
     hardware,
     model_files,
+    nemochonk,
     ours,
     setup,
     strata,
@@ -342,6 +343,8 @@ class Models:
         if "strata_config" in entry:
             return "Strata"
         started = first_run._started(entry)
+        if any(file.lower().endswith(".strata") for file in started):
+            return "Strata"
         program = Path(started[0]) if started else None
         if entry["inference"] == "managed" or (program and program.name == engine.PROGRAM):
             return "llama.cpp"
@@ -557,7 +560,7 @@ class Models:
         found = self._found(ask)
         kind, cannot = self._engine_for(
             "strata"
-            if found.kind == "strata" or parts.get(found.part, {}).get("engine")
+            if found.kind in ("strata", "nemochonk") or parts.get(found.part, {}).get("engine")
             else "gguf"
         )
         fits = model_files.fits(found.need, looks)
@@ -571,6 +574,8 @@ class Models:
         large = fits["level"] == "fits" or (fits["level"] == "slower" and strata.is_one(kind))
         proposed = engine.CONTEXTS[-1] if large else SMALL_CONTEXT
         proposed = max((size for size in engine.CONTEXTS if size <= min(proposed, most)), default=least)
+        if found.kind == "nemochonk":
+            proposed = least
         context = ask.get("context", proposed)
         if most >= least and not least <= context <= most:
             raise ValueError
@@ -578,10 +583,17 @@ class Models:
         name = label(ask["name"] if ask.get("name", "").strip() else found.name)
         plan = self._bare(engine=kind, context=context, named=name)
         plan, files = self._with_files(plan, found, ask)
+        if found.kind == "nemochonk":
+            nemochonk.runtime()
+            nemochonk.check(plan.file, plan.vision)
+            plan = replace(plan, nemo=True)
         listed = items(plan, self.out.tools, plan.own) if kind else []
+        title = parts[kind]["title"] if kind else ""
+        if plan.nemo:
+            title = "NemoChonk (installed Strata Terminal)"
         shown = {
             "name": name,
-            "engine": {"title": parts[kind]["title"] if kind else "", "why": self._why(kind)},
+            "engine": {"title": title, "why": self._why(kind)},
             "fits": fits,
             "files": files,
             "items": listed,
@@ -596,7 +608,7 @@ class Models:
                 "memory": model_files.rooms(found.need, each, looks),
             },
             "copy": {
-                "possible": bool(found.files),
+                "possible": bool(found.files) and not plan.nemo,
                 "on": bool(plan.copies),
                 "bytes": _size(old for old, _ in plan.copies or self._copied(found, plan)[1]),
             },
@@ -688,6 +700,8 @@ class Models:
 
         named = [file for role, file in files.items() if role != "tokenizer"]
         copies = ()
+        if found.kind == "nemochonk" and ask.get("copy"):
+            raise NotAModel("Use NemoChonk in place beside its tokenizer-serve folder.")
         if ask.get("copy") or (pack and not all(map(model_files.plain, named))):
             files, copies = self._copied(found, plan)
         beside = {role: path for role, path in files.items() if role != "model"}
@@ -1027,7 +1041,7 @@ class Models:
             for spec in self.out.tools.parts[name]["files"]:
                 found.add(folder.joinpath(*fetch.safe_name(spec["name"])))
         found |= {file.with_name(file.name + ".part") for file in found}
-        if plan.engine:
+        if plan.engine and not plan.nemo:
             found.add(plan.engine_folder(self.out.tools.parts) / engine_files(plan)[0])
         if plan.strata:
             with suppress(OSError, IndexError):

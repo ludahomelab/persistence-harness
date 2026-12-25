@@ -45,6 +45,19 @@ program's page server on Linux only. The author has not tried AMD cards (see
    the model's computer (`app/admin_step.ps1`, `vm/walls.ps1`). Windows may then
    ask for a restart. After it, double-click open.cmd again.
 
+## NemoChonk Nano 95B on Windows
+
+Install the NemoChonk pack in Strata Desktop first. Keep its `tokenizer-serve`
+folder beside the main `.strata` file. Close the Desktop server to free the GPU.
+In setup or Models, choose the main pack and start with 32,768 tokens. The
+harness reads the pack manifest and uses the matching installed CUDA 13 engine
+and Terminal components. It uses the optional Vision shard on the CPU and
+leaves drafting off. No Qwen4 conversion or copy of the model is needed.
+
+The harness writes its own profile, starts the local HTTP server for the run
+and stops it afterwards. If a Strata update removes the selected component
+version, add the model again to test the new version.
+
 ## Before the first Start
 
 The model's computer has internet access unless you turn it off. On the run's

@@ -3,7 +3,7 @@ once, and one real load. The runs start it as every managed Strata (harness/stra
 
 Nothing here downloads. Of the maker's archives, bound by version and hash (parts.json), only the
 steps of STEPS, the engine and its server part are run, with fixed arguments and by its own Python.
-Not used: its installer and its updater."""
+NemoChonk packs use the installed Terminal instead (app/nemochonk.py)."""
 
 import hashlib
 import json
@@ -207,6 +207,12 @@ def check(home: Path, stopped: Callable[[], bool] = lambda: False) -> None:
 
 def prepare(pack: Pack, stopped: Callable[[], bool], tell: Callable[[str], None]) -> None:
     """Once for a pack: what the engine reads beside it. Broken off, it begins anew."""
+    try:
+        family = model_files.architecture(pack.pack)
+    except model_files.NotAModel as error:
+        raise NotReady(str(error)) from None
+    if family != "qwen4":
+        raise NotReady("Only Qwen4 packs use this converter. Select the model again in setup.")
     if pack.ready():
         return
     at = pack.places()
