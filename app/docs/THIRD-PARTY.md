@@ -78,7 +78,7 @@ terms. Setup shows each with its source and licence before anything is loaded.
 
 | Part | Version | Licence |
 |---|---|---|
-| llama.cpp (model engine), ggml-org | b13171 | MIT: https://github.com/ggml-org/llama.cpp/blob/b13171/LICENSE |
+| llama.cpp (model engine), ggml-org | b13710 for CUDA 13.5, else b13171 | MIT: https://github.com/ggml-org/llama.cpp/blob/b13710/LICENSE |
 | Strata (model engine), Niko1221, with NVIDIA's CUDA runtime files and Python 3.12 inside | 0.2.38 (engine 0.1.89-0.1.90) | MIT: https://github.com/Niko1221/Strata/blob/v0.2.38/LICENSE, NVIDIA: https://docs.nvidia.com/cuda/eula/index.html |
 | Qwen4-35B-A3B model for Strata, packed by Strata | revision 7075570a | Apache-2.0 |
 | NVIDIA CUDA runtime files, only for NVIDIA cards | 13.5 or 12.4 | NVIDIA: https://docs.nvidia.com/cuda/eula/index.html |
