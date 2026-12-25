@@ -90,12 +90,52 @@ def ensure_host(data: Path, seconds: float = START_SECONDS) -> None:
     raise SystemExit(f"It did not start. What it said is in {LOG}")
 
 
+def edge() -> Path | None:
+    """Microsoft Edge, which Windows 11 has."""
+    for name in ("ProgramFiles(x86)", "ProgramFiles"):
+        program = Path(os.environ.get(name, "")) / "Microsoft/Edge/Application/msedge.exe"
+        if program.is_absolute() and program.is_file():
+            return program
+    return None
+
+
+def show(address: str) -> str:
+    """Opens the page in a window of its own, which has its own button in the taskbar. Without
+    Edge it is a tab of the browser. Says which."""
+    if program := edge():
+        try:
+            subprocess.Popen([str(program), f"--app={address}"], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             creationflags=0x00000008)
+            return "in its own window"
+        except OSError:
+            pass
+    webbrowser.open(address)
+    return "in your browser"
+
+
+def show_icon(data: Path) -> None:
+    """The icon beside the clock (icon.ps1). A second one ends by itself, and the program works
+    without any."""
+    shell = Path(os.environ.get("SYSTEMROOT", r"C:\Windows"))
+    shell /= "System32/WindowsPowerShell/v1.0/powershell.exe"
+    try:
+        # CREATE_NO_WINDOW: it goes on when this window closes
+        subprocess.Popen([str(shell), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                          "-File", str(ROOT / "from-source" / "icon.ps1"), "-Data", str(data)],
+                         cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, creationflags=0x08000000)
+    except OSError as error:
+        print(f"The icon beside the clock could not be shown: {error.strerror}.")
+
+
 def open_page(data: Path) -> None:
     ensure_host(data)
     ticket = ask(data, "POST", "/host/ticket")["ticket"]
     address = said(data)["address"].rstrip("/")
-    webbrowser.open(f"{address}/host/enter?ticket={quote(ticket)}")
-    print("The page is open in your browser. You can close this window.")
+    where = show(f"{address}/host/enter?ticket={quote(ticket)}")
+    show_icon(data)
+    print(f"The page is open {where}. You can close this one.")
 
 
 def stop_all(data: Path) -> bool:

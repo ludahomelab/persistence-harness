@@ -30,7 +30,7 @@ program's page server on Linux only. The author has not tried AMD cards (see
    can change.
 2. Double-click **get-python.cmd**. It downloads python.org's Python and the
    packages in `app/release/lock.txt`, each checked by its SHA-256, into `.venv`.
-3. Double-click **open.cmd**. The setup page opens in your browser.
+3. Double-click **open.cmd**. The setup page opens in a window of its own.
 4. On the setup page:
    - Read the licence and terms. Accepting them is your decision.
    - For the big files, choose a drive with room.
@@ -66,9 +66,12 @@ page, switch **Internet** off, then click **Start**. You can switch it on later.
 ## Every time
 
 - Start: **open.cmd**, then **Start** on the page. Nothing starts by itself.
+- The page has a window of its own with a button in the taskbar (Microsoft Edge
+  shows it). The icon beside the clock opens it again, and its menu has **Quit**.
+  Windows may keep the icon behind the small arrow there.
 - Before gaming: **stop-for-gaming.cmd**. It stops every run, which saves it,
   shuts down the model's computer and ends the program, so the graphics card and
-  memory are free. Closing the browser tab does **not** stop anything.
+  memory are free. Closing the page does **not** stop anything.
 - If that fails: **Emergency stop.cmd** in the folder above. What was not saved
   can be lost.
 
