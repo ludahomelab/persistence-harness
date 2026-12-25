@@ -81,14 +81,18 @@ and no internet. The idle time was shortened to 1 minute.
 
 | Tried | What happened |
 |---|---|
-| night-check.cmd, with a run going | Showed the hours, the card and the run |
+| night-check.cmd, with a run going, and with a game | Showed the hours, the card, the run and the game |
 | night-try.cmd, card idle | Started the run after 1 minute |
 | The model itself works the card at 70 to 80 % | The run goes on |
 | Another program (OpenCL) works the card | Stopped after two looks, 44 seconds |
 | A program in a `steamapps\common` folder | Stopped at the next look, 3 seconds |
 | That program still open afterwards | Waits, starts again 1 minute after its end |
 | Ctrl+C in night-try.cmd with its run going | Stopped the run, then ended |
-NIGHTON
+| night-on.cmd, its window closed after | Watches with no window, started the run |
+| The night ends (moved to a few minutes ahead) | Stopped the run |
+| The sign-in entry, run by hand | Watches again |
+| night-off.cmd with its run going | Stopped the run, the sign-in entry is gone |
+
 After every stop no engine and no virtual machine was left, and the card's memory was
 free. The program itself stays open, without the card.
 
