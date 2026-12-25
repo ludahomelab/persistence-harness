@@ -207,6 +207,21 @@ its model until you change it on the page of the run.
 The program says when a model is slow or too big for your PC. That is advice. You
 can add it anyway.
 
+## How do I use the model I loaded in Strata?
+
+The Strata app has to be open, with a model loaded in it.
+
+1. Click "Run Management", "Models", then "Add from Strata".
+2. The first time, type the key that Strata asks for. It is kept after that.
+3. Click "Test and add". The test can take some minutes. No run may work meanwhile.
+4. Choose the model when you make a run. For a run you have, stop it and choose the
+   model on its page.
+
+Each model of Strata is one entry in the list. To use another one, load it in Strata
+and add it the same way, once. Later it is enough to load it in Strata and to choose it
+for the run. The program does not load or end models in Strata, so the two have to
+match.
+
 ## How do I use a cloud model?
 
 A cloud model works on the computers of a company, not on your PC. You need an account

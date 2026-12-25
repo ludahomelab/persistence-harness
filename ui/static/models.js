@@ -20,7 +20,7 @@ function jobCard(row, act) {
   return el("li", { class: "card" }, el("div", { class: "card-head" }, el("strong", { class: "card-name", text: row.name }), el("span", { class: "card-actions" },
     busy && load && button("Pause", "pause"), row.state === "paused" && button("Resume", "go-on"), row.state === "failed" && button("Try again", "go-on"),
     wait?.button && button(wait.button, "go-on", wait.for === "admin" ? { yes: wait.key } : {}),
-    el("button", { type: "button", text: "Cancel", "aria-label": `Cancel: ${row.name}`, onclick: async () => { if (await askFirst(`Stop adding ${row.name}? What was downloaded of it is deleted.`, "Stop adding")) act("cancel", { job: row.id }); } }))),
+    el("button", { type: "button", text: "Cancel", "aria-label": `Cancel: ${row.name}`, onclick: async () => { if (await askFirst(`Stop adding ${row.name}? What was downloaded of it is deleted. Its engine stays.`, "Stop adding")) act("cancel", { job: row.id }); } }))),
   el("div", { class: "muted", text: wait?.text || row.text }),
   load && el("progress", { max: load.total || 1, value: load.done, "aria-label": `Download of ${row.name}` }),
   load && el("div", { class: "small muted", text: `${gb(load.done)} of ${gb(load.total)}${load.speed && busy ? `, ${gb(load.speed)} a second${left}` : ""}${load.slow ? ". The maker's server is slow at the moment." : ""}` }),
@@ -30,7 +30,7 @@ function jobCard(row, act) {
 async function showModels(notice = "") {
   const said = el("div", { id: "models-said", role: "status", class: "answer", text: notice }), jobs = el("ul", { id: "model-jobs", class: "cards" }), list = el("ul", { id: "model-list", class: "cards" });
   const offers = el("section", { class: "part", hidden: true }), page = el("section", { id: "models-page", class: "wide-page" },
-    el("div", { class: "page-head" }, el("p", { class: "muted", text: "The models a new run can use." }), el("span", { class: "card-actions" }, el("button", { id: "model-own", type: "button", text: "Add your own model", onclick: () => showModelFiles() }), el("button", { id: "model-cloud", type: "button", text: "Add a cloud model", onclick: () => showCloudAdd() }))), said, jobs, list, offers);
+    el("div", { class: "page-head" }, el("p", { class: "muted", text: "The models a new run can use." }), el("span", { class: "card-actions" }, el("button", { id: "model-own", type: "button", text: "Add your own model", onclick: () => showModelFiles() }), el("button", { id: "model-server", type: "button", text: "Add from Strata", onclick: () => showServerAdd() }), el("button", { id: "model-cloud", type: "button", text: "Add a cloud model", onclick: () => showCloudAdd() }))), said, jobs, list, offers);
   let again = 0;
   const drawn = new Map();
   // Drawn anew only when it says something else: this page is asked every second, and what is opened, marked or scrolled in it has to stay.
@@ -77,6 +77,50 @@ async function showModels(notice = "") {
   }
   managementPage(page);
   await read();
+}
+
+// ---- the model that a server on this PC holds now, such as the Strata app: tested once, then in the list
+
+async function showServerAdd() {
+  const said = el("div", { id: "models-said", role: "status", class: "answer" });
+  const url = el("input", { id: "server-url", type: "text", autocomplete: "off", spellcheck: "false" }), key = el("input", { id: "server-key", type: "password", autocomplete: "new-password", spellcheck: "false" });
+  const model = el("select", { id: "server-model" }), models = cloudRow("Model", model, { under: lineBelow("The server names more than one.") });
+  const go = el("button", { id: "server-add", type: "submit", class: "primary", text: "Test and add" });
+  const form = el("form", { id: "server-form", autocomplete: "off", onsubmit: (e) => { e.preventDefault(); add(); } },
+    cloudRow("Address", url, { about: "Where the server answers. It has to be on this PC. The Strata app answers at http://127.0.0.1:47831/v1." }),
+    cloudRow("Key", key, { about: "Only if the server asks for one. Windows keeps it for your account on this PC. It is not shown again." }), models,
+    el("div", { class: "row" }, go));
+  const page = el("section", { id: "server-page", class: "wide-page" }, backButton("Models", () => showModels()), el("h3", { text: "Add the model loaded in Strata" }),
+    el("p", { class: "muted", text: "Load a model in the Strata app first. It is tested once, which can take some minutes, and then stands in the list. Another server on this PC that speaks the OpenAI chat form works too. Load the same model again before you start its run." }), form, said);
+  const show = ({ server }) => {
+    const busy = server.state === "working";
+    go.disabled = busy;
+    models.hidden = !server.models.length;
+    model.replaceChildren(...server.models.map((name) => el("option", { value: name, text: name })));
+    key.placeholder = server.key ? "Kept. Type only to change it" : "";
+    sayAt(said, server.text, server.state === "failed");
+    if (busy) setTimeout(read, 1000);
+  };
+  async function read() {
+    if (!page.isConnected) return;
+    try {
+      const now = await readModels();
+      if (now.server.state === "done") { if (page.isConnected) await showModels(now.server.text); } else show(now);
+    } catch (e) { sayAt(said, e.message, true); setTimeout(read, 5000); }
+  }
+  async function add() {
+    if (go.disabled) return;
+    go.disabled = true;
+    try { show(await post("/api/models/server", { url: url.value.trim(), key: key.value.trim(), model: models.hidden ? "" : model.value }, 20000)); key.value = ""; }
+    catch (e) { sayAt(said, refusal(e), true); go.disabled = false; }
+  }
+  models.hidden = true;
+  managementPage(page);
+  try {
+    const now = await readModels();
+    url.value = now.server.url;
+    show(now.server.state === "done" ? { server: { ...now.server, text: "" } } : now);
+  } catch (e) { sayAt(said, e.message, true); }
 }
 
 // ---- a file of one's own: it stays where it is, and only folders that were opened are looked into
