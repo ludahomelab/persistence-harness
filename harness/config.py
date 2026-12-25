@@ -224,6 +224,9 @@ EARLIER_DEFAULTS["post_safe_send"] = False
 EARLIER_DEFAULTS["send_files"] = False
 EARLIER_DEFAULTS["alarm_item_fallback"] = False
 EARLIER_DEFAULTS["result_events"] = False
+EARLIER_DEFAULTS["loop_notice"] = False
+EARLIER_DEFAULTS["clock_after_results_seconds"] = 0
+EARLIER_DEFAULTS["search_skips_lookups"] = False
 EARLIER_DEFAULTS["background_tools"] = False
 EARLIER_DEFAULTS["quiet_pc_hold"] = False
 EARLIER_DEFAULTS["quiet_rollover"] = False
@@ -909,6 +912,10 @@ class Settings:
     guard_same_call_limit: int = 3
     guard_reset_after: int = 3
     guard_resets_before_stop: int = 3
+    # Tell the model once when the calls of a context go round: the same one to six calls, with
+    # the same results, three times over (six where a round takes a minute or more). A pause,
+    # an alarm or a watch in between does not reset it. It tells and never blocks.
+    loop_notice: bool = True
 
     rejected_contexts_before_stop: int = 3
 
@@ -1029,6 +1036,11 @@ class Settings:
     result_cap_chars: int = 8_000
     read_cap_chars: int = 20_000
     result_events: bool = True
+    # After tool results, one line with the time when the model was last shown it this many
+    # seconds ago or more (0: never).
+    clock_after_results_seconds: int = 60
+    # The search tool leaves out the model's own earlier search and read calls.
+    search_skips_lookups: bool = True
     background_tools: bool = True
     quiet_pc_hold: bool = True
 

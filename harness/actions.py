@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from dataclasses import dataclass, field
 
 from . import archive as A
@@ -53,6 +54,18 @@ FACT_SAME_CALL = ("the same call returned the same result {n} times back to back
                   "run again")
 
 NOT_COUNTED = ("pause", "set_alarm", "set_watch", END)
+LOOP_LOG = "loop_log"
+LOOP_LOG_CALLS = 80
+LOOP_LONGEST = 6
+LOOP_ROUNDS = 3
+LOOP_ROUNDS_SLOW = 6
+LOOP_SLOW_SECONDS = 60
+_DATE_OR_TIME = re.compile(r"\d{4}-\d{2}-\d{2}|\b\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\b")
+NOTE_LOOP_ONE = ("the same call ({names}) has given the same result {rounds} times in a row, "
+                 "dates and times aside, since {since}; a pause does not reset this count")
+NOTE_LOOP = ("the same {length} calls ({names}) have come round {rounds} times with the same "
+             "results, dates and times aside, since {since}; a pause does not reset this count")
+
 END_RESULT = "[your running ended here]"
 NOT_RUN_AFTER_END = "[not run: the running was ended before this call]"
 
@@ -496,6 +509,8 @@ class Actions:
         new = None if ending else self._post_count_with_results(ctx)
         lines = [new] if new else []
         lines += [f"[note: {n}]" for n in self._take_notices(counted=bool(new))]
+        if end_at is None and not woke:
+            lines += self._clock_lines()
         return [], lines
 
     def _long_pause(self, duration: float) -> bool:
@@ -586,6 +601,8 @@ class Actions:
         item_id = self.archive.append(
             A.OBSERVATION, res.source, res.text, origin=res.origin, context_no=ctx,
             searchable=res.searchable, meta=meta)
+        if not isinstance(res, background.Pending):
+            self._watch_for_loop(ctx, use, res)
         shown = self._kept(res, item_id)
         if room is not None:
             shown = self._fit_in_room(item_id, res.text, shown, room)
@@ -604,6 +621,36 @@ class Actions:
                 (item_id, len(prefix), ctx, use["id"]),
             )
         return shown
+
+    def _watch_for_loop(self, ctx: int, use: dict, res: ToolResult) -> None:
+        """(Settings.loop_notice) Keep the context's last calls with what they returned, and
+        tell the model once when they go round. Unlike the same-call rule in _run_one, waits
+        do not clear it and calls may alternate. Call inside a transaction."""
+        name = canonical(use["name"])
+        if not (self.s.guard_enabled and self.s.loop_notice):
+            return
+        if name in NOT_COUNTED or name == END_CONTEXT or res.text.startswith("[not run"):
+            return
+        state = self.store.get(LOOP_LOG) or {}
+        if state.get("ctx") != ctx:
+            state = {"ctx": ctx, "calls": [], "told": []}
+        call = _short_hash(f"{name} {json.dumps(use['input'], sort_keys=True, ensure_ascii=False)}")
+        result = _short_hash(_DATE_OR_TIME.sub("", res.text) + _pictures_digest(res))
+        # A call that was not part of the loop last told of ends it.
+        if [call, result] not in state["told"]:
+            state["told"] = []
+        calls = [*state["calls"], [call, result, self.clock(), use["name"]]][-LOOP_LOG_CALLS:]
+        state["calls"] = calls
+        found = _loop_at_end(calls)
+        if found and not state["told"]:
+            length, rounds = found
+            last = calls[-length:]
+            state["told"] = [c[:2] for c in last]
+            words = NOTE_LOOP_ONE if length == 1 else NOTE_LOOP
+            self._notice(words.format(
+                length=length, rounds=rounds, names=", ".join(c[3] for c in last),
+                since=wake.fmt_ts(calls[-rounds * length][2], self.s.shown_timezone)))
+        self.store.set(LOOP_LOG, state)
 
     def _kept(self, res: ToolResult, item_id: int) -> str:
         """What stays of a result, kept as item `item_id`, by its own cap."""
@@ -814,6 +861,33 @@ class Actions:
             "status=excluded.status, result=excluded.result",
             (use["id"], ctx, use["name"], json.dumps(use["input"]), self.clock(),
              self.clock(), status, json.dumps(res.__dict__)))
+
+
+def _short_hash(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def _pictures_digest(res: ToolResult) -> str:
+    return _digest(ToolResult("", images=res.images)) if res.images else ""
+
+
+def _loop_at_end(calls: list) -> tuple[int, int] | None:
+    """(length, rounds) where the list ends in the same `length` calls, results included,
+    often enough to say so: LOOP_ROUNDS times, or LOOP_ROUNDS_SLOW where a round takes
+    LOOP_SLOW_SECONDS or more, since waiting and looking again is normal. Each entry is
+    [call, result, time, name]. The shortest such length is taken."""
+    for length in range(1, LOOP_LONGEST + 1):
+        last = [c[:2] for c in calls[-length:]]
+        rounds = 1
+        while (rounds + 1) * length <= len(calls) \
+                and [c[:2] for c in calls[-(rounds + 1) * length:-rounds * length]] == last:
+            rounds += 1
+        if rounds < LOOP_ROUNDS:
+            continue
+        apart = (calls[-1][2] - calls[-1 - (rounds - 1) * length][2]) / (rounds - 1)
+        if rounds >= (LOOP_ROUNDS_SLOW if apart >= LOOP_SLOW_SECONDS else LOOP_ROUNDS):
+            return length, rounds
+    return None
 
 
 def _available_picture(block: dict) -> bool:

@@ -18,6 +18,7 @@ import itertools
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -862,6 +863,26 @@ def _say(words: str) -> None:
         sys.stderr.flush()
 
 
+def _start_anew(data: Path, front: Front) -> None:
+    """Run from its folder, without the installer, there is no window's program to start this one
+    anew when setup asks for it. So it does that itself, with the page's keys as that program gives
+    them: an open tab goes on."""
+    log = sys.stderr or subprocess.DEVNULL
+    alone = getattr(subprocess, "DETACHED_PROCESS", 0)
+    try:
+        subprocess.Popen(
+            [sys.executable, "-B", "-m", "app.host", "--data", str(data)],
+            cwd=ROOT,
+            env={**os.environ, PAGE_KEYS: f"{front.session} {front.page_key}"},
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=log,
+            creationflags=alone | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+        )
+    except OSError as error:
+        _say(f"The program could not be started anew: {error}")
+
+
 def main(argv: list[str] | None = None, **options) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.host", allow_abbrev=False)
     parser.add_argument("--data", type=Path, required=True)
@@ -873,10 +894,14 @@ def main(argv: list[str] | None = None, **options) -> int:
         _say(why)
         return REFUSED
     try:
-        return Host(private_folder(data), **options).serve()
+        host = Host(private_folder(data), **options)
+        code = host.serve()
     except (PrivateError, OSError) as error:
         _say(str(error))
         return REFUSED
+    if code == AGAIN and not place.INSTALLED:
+        _start_anew(data, host.front)
+    return code
 
 
 if __name__ == "__main__":

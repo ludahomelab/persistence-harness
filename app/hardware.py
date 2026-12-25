@@ -30,6 +30,8 @@ SMI_FIELDS = 5
 CUDA13_COMPUTE = 7.5
 REMOVABLE, FIXED = 2, 3
 OWN_MEMORY_GB = 2
+USAGE_COUNTER = "\\GPU Adapter Memory(*)\\Dedicated Usage"
+PDH_LARGE, PDH_MORE_DATA = 0x400, 0x800007D2
 
 
 def _gb(n: int | None) -> float | None:
@@ -132,16 +134,69 @@ def _guid(text: str):
     return (ctypes.c_ubyte * 16).from_buffer_copy(uuid.UUID(text).bytes_le)
 
 
+class _VALUE(ctypes.Structure):
+    _fields_ = [("status", wintypes.DWORD), ("number", ctypes.c_int64)]
+
+
+class _COUNTED(ctypes.Structure):
+    _fields_ = [("name", wintypes.LPWSTR), ("value", _VALUE)]
+
+
+def _per_card(counted) -> dict:
+    """(name, bytes) of each counter, added up by the card's LUID (high, low)."""
+    found: dict = {}
+    for name, number in counted:
+        match = re.match(r"luid_0x([0-9a-f]+)_0x([0-9a-f]+)_phys_\d+$", name or "", re.IGNORECASE)
+        if match:
+            card = int(match[1], 16), int(match[2], 16)
+            found[card] = found.get(card, 0) + number
+    return found
+
+
+def _card_use() -> dict:
+    """Bytes of each card's own memory that all programs hold now, by the card's LUID. From the
+    counter that Task Manager reads, asked for by its English name so that Windows in any language
+    answers. Empty where it cannot be told."""
+    try:
+        pdh = ctypes.WinDLL(str(system.SYSTEM32 / "pdh.dll"))
+        query, counter = ctypes.c_void_p(), ctypes.c_void_p()
+        if pdh.PdhOpenQueryW(None, 0, ctypes.byref(query)):
+            return {}
+        try:
+            if pdh.PdhAddEnglishCounterW(query, USAGE_COUNTER, 0, ctypes.byref(counter)):
+                return {}
+            if pdh.PdhCollectQueryData(query):
+                return {}
+            size, count = wintypes.DWORD(0), wintypes.DWORD(0)
+            ask = (counter, PDH_LARGE, ctypes.byref(size), ctypes.byref(count))
+            answer = pdh.PdhGetFormattedCounterArrayW(*ask, None)
+            if answer & 0xFFFFFFFF != PDH_MORE_DATA or not size.value:
+                return {}
+            room = ctypes.create_string_buffer(size.value)
+            if pdh.PdhGetFormattedCounterArrayW(*ask, room):
+                return {}
+            items = ctypes.cast(room, ctypes.POINTER(_COUNTED))
+            return _per_card(
+                (items[i].name, items[i].value.number)
+                for i in range(count.value)
+                if items[i].value.status in (0, 1)
+            )
+        finally:
+            pdh.PdhCloseQuery(query)
+    except (OSError, AttributeError, ValueError):
+        return {}
+
+
 def adapters() -> list | None:
     """The graphics cards present now, from Windows' own list (DXGI), with each card's own
-    memory and driver version. None if Windows cannot be asked."""
+    memory, how much of it is free and the driver version. None if Windows cannot be asked."""
     try:
         dxgi = ctypes.WinDLL(str(system.SYSTEM32 / "dxgi.dll"))
         factory = ctypes.c_void_p()
         iid = _guid("770aae78-f26f-4dba-a829-253c83d1b387")
         if dxgi.CreateDXGIFactory1(ctypes.byref(iid), ctypes.byref(factory)) != 0:
             return None
-        found, index = [], 0
+        found, index, used = [], 0, _card_use()
         device = _guid("54ec77fa-1377-44e6-8c32-88fd5f44c84c")
         while True:
             adapter = ctypes.c_void_p()
@@ -165,12 +220,13 @@ def adapters() -> list | None:
             if not ok or desc.flags & 2 or desc.vendor == MICROSOFT:
                 continue
             v = version.value
+            held = used.get((desc.luid_high & 0xFFFFFFFF, desc.luid_low))
             found.append(
                 {
                     "name": desc.name,
                     "vendor": VENDORS.get(desc.vendor, f"0x{desc.vendor:04X}"),
                     "memory_gb": _gb(desc.video),
-                    "free_gb": None,
+                    "free_gb": None if held is None else _gb(max(0, desc.video - held)),
                     "driver": ".".join(str(v >> s & 0xFFFF) for s in (48, 32, 16, 0))
                     if known
                     else None,

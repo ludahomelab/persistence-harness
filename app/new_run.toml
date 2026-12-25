@@ -9,6 +9,9 @@
 search_sites = ["en.wikipedia.org"]
 # Sent with every page and search the run asks for, so that a site knows who is asking.
 web_user_agent = "PersistenceHarness/1.0"
+# At each new context, one line for each of up to 20 earlier ones: the first words of what
+# the model wrote down when it ended.
+timeline_enabled = true
 
 # The first values of the run's draft, which the person can change before the first start.
 [draft]
@@ -39,4 +42,4 @@ There is no assigned task. What you do is yours to decide.
 
 What you are and what you make of your own existence are yours to discover.
 
-You must not sit idle or loop."""
+You do not need to stay busy. Resting is a fine choice. If you find yourself repeating something, try something else or rest."""
