@@ -49,8 +49,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\config.ps1"
-# Check the process token (including a direct start) before changing anything.
-# Do not fall back to checking group membership or assuming normal rights.
+# Compare with the desktop that runs Emergency stop.cmd on double-click.
+# An elevated start must remain reachable by that desktop's token.
 if (-not ('VmStartRights' -as [type])) {
     Add-Type -TypeDefinition @"
 using System;
@@ -59,30 +59,79 @@ using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
 public static class VmStartRights {
+    private const uint TokenQuery = 0x0008, TokenDuplicate = 0x0002;
+    private const uint QueryLimited = 0x1000;
+    // Match harness/startguard.py STOP_NEEDS: inspect, read, end and wait.
+    private const uint StopNeeds = 0x0400 | 0x0010 | 0x0001 | QueryLimited | 0x00100000;
+
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentProcessId();
+    [DllImport("kernel32.dll", SetLastError=true)]
+    private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll", SetLastError=true)]
+    private static extern bool CloseHandle(IntPtr handle);
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("advapi32.dll", SetLastError=true)]
-    private static extern bool OpenProcessToken(IntPtr process, int access, out SafeAccessTokenHandle token);
+    private static extern bool OpenProcessToken(IntPtr process, uint access, out SafeAccessTokenHandle token);
     [DllImport("advapi32.dll", SetLastError=true)]
     private static extern bool GetTokenInformation(SafeAccessTokenHandle token, int info,
-        out int value, int size, out int length);
+        out int value, int length, out int size);
+    [DllImport("advapi32.dll", SetLastError=true)]
+    private static extern bool ImpersonateLoggedOnUser(SafeAccessTokenHandle token);
+    [DllImport("advapi32.dll", SetLastError=true)]
+    private static extern bool RevertToSelf();
+
+    private static bool IsElevated(SafeAccessTokenHandle token) {
+        int value, size;
+        if (!GetTokenInformation(token, 20, out value, 4, out size)) // TokenElevation
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        if (size != 4) throw new InvalidOperationException("Windows returned an invalid token elevation size.");
+        return value != 0;
+    }
 
     public static bool Elevated() {
         SafeAccessTokenHandle token;
-        if (!OpenProcessToken(GetCurrentProcess(), 8, out token)) // TOKEN_QUERY
+        if (!OpenProcessToken(GetCurrentProcess(), TokenQuery, out token))
             throw new Win32Exception(Marshal.GetLastWin32Error());
-        using (token) {
-            int value, length;
-            if (!GetTokenInformation(token, 20, out value, 4, out length)) // TokenElevation
-                throw new Win32Exception(Marshal.GetLastWin32Error());
-            return length != 4 || value != 0;
+        using (token) { return IsElevated(token); }
+    }
+
+    public static bool ElevatedShellCanStop() {
+        uint shellPid;
+        IntPtr window = GetShellWindow();
+        if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out shellPid) == 0 || shellPid == 0)
+            return false;
+        IntPtr shell = OpenProcess(QueryLimited, false, shellPid);
+        if (shell == IntPtr.Zero) return false;
+        try {
+            SafeAccessTokenHandle token;
+            if (!OpenProcessToken(shell, TokenQuery | TokenDuplicate, out token)) return false;
+            using (token) {
+                if (!IsElevated(token) || !ImpersonateLoggedOnUser(token)) return false;
+                try {
+                    // Ask Windows whether the shell can actually reach this exact process.
+                    IntPtr target = OpenProcess(StopNeeds, false, GetCurrentProcessId());
+                    if (target == IntPtr.Zero) return false;
+                    CloseHandle(target);
+                    return true;
+                } finally {
+                    if (!RevertToSelf()) throw new Win32Exception(Marshal.GetLastWin32Error());
+                }
+            }
+        } finally {
+            CloseHandle(shell);
         }
     }
 }
 "@
 }
-if ([VmStartRights]::Elevated()) {
-    throw 'Start refused. Use a normal PowerShell window so the stop can reach the machine.'
+if ([VmStartRights]::Elevated() -and -not [VmStartRights]::ElevatedShellCanStop()) {
+    throw 'Start refused. File Explorer is not elevated or cannot reach this process. Start from your desktop so the stop can reach the machine.'
 }
 if ($LowIntegrity -and $NormalIntegrity) { throw "give -NormalIntegrity or -LowIntegrity, not both" }
 $LowIntegrity = -not $NormalIntegrity
@@ -148,7 +197,8 @@ Set-VmLabel "$VmRoot\disk" $qemuLabel
 
 # -cpu max: with WHPX the guest sees this PC's own CPU features (the plain qemu64
 # model does not even get through the BIOS under WHPX here).
-if ($Accel -eq 'whpx') { $accelArgs = @('-accel', 'whpx', '-cpu', 'max') }
+# Hide VMX, which can make WHPX pause the VM.
+if ($Accel -eq 'whpx') { $accelArgs = @('-accel', 'whpx', '-cpu', 'max,-vmx') }
 else                   { $accelArgs = @('-accel', 'tcg,thread=multi', '-cpu', 'max') }
 
 $qemuArgs = @(
