@@ -35,6 +35,7 @@ from app import (
     model_files,
     nemochonk,
     ours,
+    servers,
     setup,
     strata,
     system,
@@ -47,7 +48,7 @@ from harness.run_selection import model_of
 
 ROUTE = "/api/models"
 LOOKS = frozenset({f"{ROUTE}/list", f"{ROUTE}/files"})
-ACTS = ("look", "add", "pause", "go-on", "cancel", "remove", "folders", "choose")
+ACTS = ("look", "add", "pause", "go-on", "cancel", "remove", "folders", "choose", "server")
 ROUTES = LOOKS | {f"{ROUTE}/{act}" for act in ACTS}
 NAMED = ("for_run", "from_page")
 OWN = "own"
@@ -90,6 +91,7 @@ class Outside:
     home: Callable = Path.home
     tools: Tools = field(default_factory=Tools)
     dialog: folder_dialog.Dialog = field(default_factory=folder_dialog.Dialog)
+    servers: servers.Outside = field(default_factory=servers.Outside)
 
 
 @dataclass
@@ -124,6 +126,7 @@ class Models:
         self._ends = False
         self._looked = self._rowed = (-LOOK_SECONDS, None)
         self.kept = self._read()
+        self.server = servers.Server(data, self._server_added, self.out.servers)
 
 
 
@@ -157,12 +160,14 @@ class Models:
         """What would be broken off. One that only waits for the user is not at work."""
         work = self._work
         busy = work is not None and work.alive() and work.state == "working"
+        busy = busy or self.server.working()
         return ["a model that is being added"] if busy else []
 
     def stop(self) -> None:
         """For the end of the program. What was at work goes on at the next opening."""
         self._ends = True
         self.out.dialog.close()
+        self.server.stop()
         if (work := self._work) is not None:
             work.stop()
 
@@ -221,7 +226,24 @@ class Models:
                 "offers": self._offers(),
                 "folders": {"opened": self._opened(), "suggested": self._suggested()},
                 "engine_free": self._engine_free(),
+                "server": self.server.shown(),
             }
+
+    def _do_server(self, given: dict) -> dict:
+        """A model that a server on this PC holds now, such as the one loaded in Strata."""
+        if run := self.out.at_work():
+            raise Refused(f"{run} is working. Stop it first: the test needs the server for itself.")
+        try:
+            self.server.add(**given)
+        except servers.Refused as why:
+            raise Refused(str(why)) from None
+        return self.shown()
+
+    def _server_added(self, key: str, limits: list[dict]) -> None:
+        with self._turn:
+            self.kept["facts"][key] = {"speed": None, "limits": limits}
+            self._save()
+            self._rowed = -ROWS_SECONDS, None
 
     def _looks(self) -> dict:
         when, looks = self._looked
@@ -608,13 +630,13 @@ class Models:
         plan = self._bare(engine=kind, context=context, named=name)
         plan, files = self._with_files(plan, found, ask)
         if found.kind == "nemochonk":
-            nemochonk.runtime()
+            nemochonk.runtime(self._engines)
             nemochonk.check(plan.file, plan.vision)
             plan = replace(plan, nemo=True)
         listed = items(plan, self.out.tools, plan.own) if kind else []
         title = parts[kind]["title"] if kind else ""
         if plan.nemo:
-            title = "NemoChonk (installed Strata Terminal)"
+            title = "NemoChonk (a copy of the installed Strata, about 1 GB)"
         shown = {
             "name": name,
             "engine": {"title": title, "why": self._why(kind)},
@@ -1041,7 +1063,7 @@ class Models:
         with self._turn:
             if job not in self.kept["jobs"]:
                 return self.shown()
-            left = self._left_by(job)
+            left = self._left_by(job, engine=False)
             self.kept["jobs"].remove(job)
             self._save()
             with suppress(Refused):
@@ -1051,8 +1073,9 @@ class Models:
 
 
 
-    def _left_by(self, job: dict) -> set[Path]:
-        """What lies in the program's folder because of a model that did not come into the list."""
+    def _left_by(self, job: dict, *, engine: bool = True) -> set[Path]:
+        """What lies in the program's folder because of a model that did not come into the list.
+        `engine`: with its engine, which stays when a model is cancelled: others can use it."""
         try:
             plan = self._review(job["ask"]).plan
         except (NotAModel, Refused, OSError, ValueError, LookupError, fetch.FetchError):
@@ -1065,7 +1088,7 @@ class Models:
             for spec in self.out.tools.parts[name]["files"]:
                 found.add(folder.joinpath(*fetch.safe_name(spec["name"])))
         found |= {file.with_name(file.name + ".part") for file in found}
-        if plan.engine and not plan.nemo:
+        if engine and plan.engine and not plan.nemo:
             found.add(plan.engine_folder(self.out.tools.parts) / engine_files(plan)[0])
         if plan.strata:
             with suppress(OSError, IndexError):
@@ -1134,7 +1157,10 @@ class Models:
         made = self._made(files)
         goes = self._without(made, needed)
         for home in {self._home(file) for file in goes}:
-            ours.delete(home, None if home not in self._shared else goes)
+            if home in self._shared:
+                ours.delete(home, goes)
+            elif not ours.held(home):
+                ours.delete(home)
         for file in files - needed:
             if self._settings(file):
                 with suppress(OSError):

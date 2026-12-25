@@ -118,6 +118,20 @@ def of(folder: Path) -> set[Path]:
     return found.union(*(cache.glob("*.pyc") for cache in caches))
 
 
+def held(folder: Path) -> bool:
+    """Whether another program has a file in it open, so that only a part of it could be deleted.
+    Windows gives such a folder no other name."""
+    free = aside(folder)
+    try:
+        folder.rename(free)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    held_retry(lambda: free.rename(folder))
+    return False
+
+
 def delete(folder: Path, files: Iterable[Path] | None = None) -> None:
     """Deletes these of its own files, or all of them, and the folders that are empty then. A file
     that another program holds stays, and stays the program's."""

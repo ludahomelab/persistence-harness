@@ -772,10 +772,10 @@ class Setup:
         if taken.get("file", "").lower().endswith(".strata"):
             try:
                 if self._found(taken["file"]).kind == "nemochonk":
-                    nemochonk.runtime()
+                    nemochonk.runtime(folder.parent / "engine")
                     vision = Path(taken["vision"]) if taken.get("vision") else None
                     nemochonk.check(Path(taken["file"]), vision)
-                    shown["notes"] = ["NemoChonk uses the installed Strata Terminal directly."]
+                    shown["notes"] = ["NemoChonk uses a copy of the installed Strata, about 1 GB."]
             except (Refused, model_files.NotAModel) as error:
                 problems.append(_problem("file", str(error)))
         for name in ("file", "vision"):
