@@ -164,14 +164,14 @@ def open_page(data: Path) -> None:
     # (a window left from before the host was started shows a page that has ended)
     if answers(data) and bring_back(data.name):
         show_icon(data)
-        print("The page was open already. You can close this window.")
+        print("The page was open already.")
         return
     ensure_host(data)
     ticket = ask(data, "POST", "/host/ticket")["ticket"]
     address = said(data)["address"].rstrip("/")
     where = show(f"{address}/host/enter?ticket={quote(ticket)}")
     show_icon(data)
-    print(f"The page is open {where}. You can close this one.")
+    print(f"The page is open {where}.")
 
 
 def stop_all(data: Path) -> bool:
