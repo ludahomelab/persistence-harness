@@ -1,4 +1,5 @@
-"""One more model in the list: the one that a server on this PC holds now, such as the Strata app.
+"""One more model in the list: the one that a server holds now, on this PC (such as the Strata app),
+on another PC or online.
 It is tested as setup tests such a server ("It already runs"), and nothing else is changed: no run,
 no other model, not where the program keeps its files. The server itself is never started or ended."""
 

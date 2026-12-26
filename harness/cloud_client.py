@@ -14,7 +14,7 @@ import httpx
 from . import cloud, cloud_failures, cloud_forms, cloud_money, cloud_pictures
 from .config import Settings
 from .control import host_log
-from .endpoint import EndpointModel
+from .endpoint import EndpointModel, seen_from_the_start
 from .local_client import LocalModel, _Silence
 from .model import ModelDeclined, ModelFatal, ModelReply, ModelUnavailable, NeedsOwner
 from .stops import StopRequested
@@ -23,19 +23,6 @@ from .stops import StopRequested
 LEAST_REPLY = 5_000
 ERROR_BYTES = 64 * 1024
 ERROR_SECONDS = 10.0
-
-
-def _seen_from_the_start(tls: ssl.SSLContext, opened) -> ssl.SSLContext:
-    """`opened` gets the encrypted socket before it says its first word. The plain one it is made of
-    is given up at that moment, so whoever kept that one has nothing left to cut."""
-
-    class Socket(ssl.SSLSocket):
-        def do_handshake(self, *given):
-            opened(self)
-            super().do_handshake(*given)
-
-    tls.sslsocket_class = Socket
-    return tls
 
 
 class CloudModel(EndpointModel):
@@ -72,7 +59,7 @@ class CloudModel(EndpointModel):
         return self.connection.asks["url"]
 
     def _client(self, transport):
-        tls = _seen_from_the_start(
+        tls = seen_from_the_start(
             self._tls or httpx.create_ssl_context(trust_env=False), self._see
         )
         return super()._client(transport, verify=tls)

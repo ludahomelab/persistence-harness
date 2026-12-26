@@ -211,7 +211,8 @@ can add it anyway.
 
 The Strata app has to be open, with a model loaded in it.
 
-1. Click "Run Management", "Models", then "Add from Strata".
+1. Click "Run Management", "Models", then "Add by address". The address of
+   Strata is filled in already.
 2. The first time, type the key that Strata asks for. It is kept after that.
 3. Click "Test and add". The test can take some minutes. No run may work meanwhile.
 4. Choose the model when you make a run. For a run you have, stop it and choose the
@@ -221,6 +222,21 @@ Each model of Strata is one entry in the list. To use another one, load it in St
 and add it the same way, once. Later it is enough to load it in Strata and to choose it
 for the run. The program does not load or end models in Strata, so the two have to
 match.
+
+## How do I use a server on another PC, or another program than Strata?
+
+Any server that speaks the OpenAI chat form works, such as Basalt, LM Studio or vLLM.
+The program only talks to it and never starts or ends it.
+
+1. Click "Run Management", "Models", then "Add by address".
+2. Type the address as the server's own page gives it, and its key if it asks for one.
+   On this PC: `http://127.0.0.1:8080/v1`. On another PC in your network:
+   `http://192.168.1.20:8080/v1`, with that PC's number. The numbers of Tailscale work
+   too. Names and addresses on the internet have to begin with `https://`.
+3. Click "Test and add". If the server has more than one model, choose one.
+
+The other PC has to let this one in: its server must listen on the network, not only on
+127.0.0.1, and its firewall must allow the port.
 
 ## How do I use a cloud model?
 

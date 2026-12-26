@@ -705,6 +705,8 @@ class Setup:
         if not values or "part" in values:
             return shown, [], True
         problems = self._server_problems(values)
+        if test and test["state"] == "failed" and any(one["field"] == "url" for one in problems):
+            shown["test"] = None  # an earlier test, of another address
         good = bool(test) and test["state"] == "good" and test["for"] == values
         if setup_engine.is_program(values):
             try:

@@ -29,8 +29,10 @@ def eligible(settings) -> bool:
         and any(mode == "ask" for _, mode in settings.tool_policy.rules)
     ):
         return False
-    from .endpoint import origin
+    from .endpoint import local, origin
 
+    if settings.cloud:
+        return local(settings.server_url) is not None
     try:
         origin(settings.server_url)
     except ValueError:

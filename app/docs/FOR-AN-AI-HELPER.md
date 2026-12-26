@@ -141,10 +141,10 @@ later under "Settings", "Application", "Repair".
 |---|---|
 | Set one up for me | Nothing to type |
 | Start my own engine program | An engine on this PC that is started and ended with the run |
-| It already runs | A server on this PC, never on another one, that the person starts and ends. An address like http://127.0.0.1:8080, then "Test". Stopping a run does not end it |
+| It already runs | A server on this PC, on another PC or online, that the harness never starts or ends. An address like http://127.0.0.1:8080 or http://192.168.1.20:8080 (http only to a number in the own network, else https), then "Test". Stopping a run does not end it |
 
-A server on another PC of the network is added under "Add a cloud model", provider
-"Another address".
+The same for one more model in the list: "Run Management", "Models", "Add by address".
+A service that costs money belongs under "Add a cloud model", which has a daily limit.
 
 A server or program of the person's own gets everything the model is given. The
 example start lines and addresses there have not been tried with this program. Do
