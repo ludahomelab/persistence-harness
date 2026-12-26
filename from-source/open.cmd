@@ -1,6 +1,6 @@
 @echo off
-rem Starts the program if needed and opens its page in a window of its own.
-rem This one closes at once then. It stays when there was an error.
+rem Starts the program if needed and opens its page in your browser.
+rem This window closes at once then. It stays when there was an error.
 cd /d "%~dp0.."
 if not exist ".venv\Scripts\python.exe" (
     echo Run get-python.cmd first.
