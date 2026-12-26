@@ -30,7 +30,7 @@ function jobCard(row, act) {
 async function showModels(notice = "") {
   const said = el("div", { id: "models-said", role: "status", class: "answer", text: notice }), jobs = el("ul", { id: "model-jobs", class: "cards" }), list = el("ul", { id: "model-list", class: "cards" });
   const offers = el("section", { class: "part", hidden: true }), page = el("section", { id: "models-page", class: "wide-page" },
-    el("div", { class: "page-head" }, el("p", { class: "muted", text: "The models a new run can use." }), el("span", { class: "card-actions" }, el("button", { id: "model-own", type: "button", text: "Add your own model", onclick: () => showModelFiles() }), el("button", { id: "model-server", type: "button", text: "Add from Strata", onclick: () => showServerAdd() }), el("button", { id: "model-cloud", type: "button", text: "Add a cloud model", onclick: () => showCloudAdd() }))), said, jobs, list, offers);
+    el("div", { class: "page-head" }, el("p", { class: "muted", text: "The models a new run can use." }), el("span", { class: "card-actions" }, el("button", { id: "model-own", type: "button", text: "Add your own model", onclick: () => showModelFiles() }), el("button", { id: "model-server", type: "button", text: "Add by address", onclick: () => showServerAdd() }), el("button", { id: "model-cloud", type: "button", text: "Add a cloud model", onclick: () => showCloudAdd() }))), said, jobs, list, offers);
   let again = 0;
   const drawn = new Map();
   // Drawn anew only when it says something else: this page is asked every second, and what is opened, marked or scrolled in it has to stay.
@@ -79,7 +79,7 @@ async function showModels(notice = "") {
   await read();
 }
 
-// ---- the model that a server on this PC holds now, such as the Strata app: tested once, then in the list
+// ---- the model that a server holds now, on this PC (such as the Strata app), on another PC or online: tested once, then in the list
 
 async function showServerAdd() {
   const said = el("div", { id: "models-said", role: "status", class: "answer" });
@@ -87,11 +87,11 @@ async function showServerAdd() {
   const model = el("select", { id: "server-model" }), models = cloudRow("Model", model, { under: lineBelow("The server names more than one.") });
   const go = el("button", { id: "server-add", type: "submit", class: "primary", text: "Test and add" });
   const form = el("form", { id: "server-form", autocomplete: "off", onsubmit: (e) => { e.preventDefault(); add(); } },
-    cloudRow("Address", url, { about: "Where the server answers. It has to be on this PC. The Strata app answers at http://127.0.0.1:47831/v1." }),
+    cloudRow("Address", url, { about: "Where the server answers: http://127.0.0.1:8080/v1 for one on this PC, http://192.168.1.20:8080/v1 for one on another PC in your network, https:// for one on the internet. The Strata app answers at http://127.0.0.1:47831/v1." }),
     cloudRow("Key", key, { about: "Only if the server asks for one. Windows keeps it for your account on this PC. It is not shown again." }), models,
     el("div", { class: "row" }, go));
-  const page = el("section", { id: "server-page", class: "wide-page" }, backButton("Models", () => showModels()), el("h3", { text: "Add the model loaded in Strata" }),
-    el("p", { class: "muted", text: "Load a model in the Strata app first. It is tested once, which can take some minutes, and then stands in the list. Another server on this PC that speaks the OpenAI chat form works too. Load the same model again before you start its run." }), form, said);
+  const page = el("section", { id: "server-page", class: "wide-page" }, backButton("Models", () => showModels()), el("h3", { text: "Add a model by its address" }),
+    el("p", { class: "muted", text: "For the Strata app and any other server that speaks the OpenAI chat form, on this PC, on another PC or online. Load the model there first. It is tested once, which can take some minutes, and then stands in the list. The harness only talks to the server: have the same model loaded there before you start its run. For a service that costs money use \"Add a cloud model\", which has a daily limit." }), form, said);
   const show = ({ server }) => {
     const busy = server.state === "working";
     go.disabled = busy;

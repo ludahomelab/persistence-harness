@@ -176,8 +176,9 @@ knows, including what you told it, could be in what it sends.
 **A run without its own computer** has no web access. With a cloud model, all that the
 model reads and writes still goes to the provider.
 
-**Your own model server.** Set up as your own engine, it must be on this PC. A server
-in your own network or on the internet is added as a cloud model. Either one receives
+**Your own model server.** It can be on this PC, on another PC in your network or on the
+internet. Inside your own network the connection may be without encryption (http);
+to the internet it is always encrypted (https). The server receives
 everything the model is given. What it does with it is up to that server.
 
 ## Remote access (off unless you switch it on)

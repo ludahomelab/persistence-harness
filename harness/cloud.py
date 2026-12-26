@@ -68,6 +68,8 @@ _AT_HOME = [
     ip_network(net)
     for net in ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1", "fc00::/7")
 ]
+# (Tailscale's own numbers, which no address on the open internet has)
+_AT_HOME.append(ip_network("100.64.0.0/10"))
 _NAME = re.compile(
     r"(?=.{1,253}\Z)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*"
 )
@@ -106,7 +108,8 @@ def address(url: object) -> str:
     if scheme == "http" and not any(number in net for net in _AT_HOME if number):
         raise ConnectionProblem(
             "Without encryption (http) only an address in your own network can be used, given as a"
-            " number such as http://192.168.1.20:8080/v1. For any other use https."
+            " number: http://127.0.0.1:8080/v1 for this PC, or one such as"
+            " http://192.168.1.20:8080/v1 for another PC. For any other use https."
         )
     if number is None and (not _NAME.fullmatch(host) or host.rpartition(".")[2].isdigit()):
         raise ConnectionProblem("This is not an address.")

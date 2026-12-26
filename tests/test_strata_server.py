@@ -94,12 +94,17 @@ class FromAServer(unittest.TestCase):
         self.assertEqual(self.add(self.models(Strata("a", "b")), key="right", model="b")[2]["state"], "done")
         self.assertEqual([row["model"] for row in self.listed()], ["b"])
 
-    def test_not_beside_a_run_and_only_on_this_pc(self):
+    def test_not_beside_a_run_and_not_without_encryption_to_the_internet(self):
         of = self.models(strata := Strata("a"), at_work=lambda: "Night test")
         self.assertEqual(self.add(of)[0], 409)
         of = self.models(strata)
-        self.assertEqual(self.add(of, url="http://192.168.1.20:8080/v1")[0], 409)
+        self.assertEqual(self.add(of, url="http://8.8.8.8:8080/v1")[0], 409)
         self.assertEqual(strata.asked, [])
+
+    def test_a_server_on_another_pc_comes_into_the_list(self):
+        now = self.add(self.models(Strata("a")), url="http://192.168.1.20:8080/v1", key="right")[2]
+        self.assertEqual(now["state"], "done", now)
+        self.assertEqual([row["server_url"] for row in self.listed()], ["http://192.168.1.20:8080/v1"])
 
 
 class WhatStays(unittest.TestCase):

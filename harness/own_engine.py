@@ -150,7 +150,7 @@ def make(asks: dict, start: dict | None, found: dict | None = None) -> Engine:
     try:
         origin = endpoint.origin(asks["url"])
     except ValueError as error:
-        raise EngineFileError(f"Address: {error}.") from None
+        raise EngineFileError(f"Address: {str(error).rstrip('.')}.") from None
     asks = {name: asks[name] for name in ("url", "model", "context", "vision")}
     if start is None:
         return Engine(asks, None, dict(found or {}))
@@ -200,8 +200,10 @@ def _checked(data: object) -> Engine:
     kinds = {"url": str, "model": str, "context": int, "vision": bool}
     if data["version"] != 1 or {name: type(value) for name, value in asks.items()} != kinds:
         raise ValueError
-    endpoint.origin(asks["url"])
+    origin = endpoint.origin(asks["url"])
     if start is not None:
+        if not origin.startswith(f"http://{HOST}:"):
+            raise ValueError
         kinds = {"program": str, "args": list, "folder": str, "model_file": str, "seconds": int}
         if {name: type(value) for name, value in start.items()} != kinds:
             raise ValueError

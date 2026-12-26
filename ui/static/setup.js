@@ -312,9 +312,10 @@ function ownProgram(s) {
 function ownRunning(s) {
   return el("div", { class: "inner", "data-enter": "test" }, examples(s, "runs"),
     field("engine-url", "Address of your server", input("engine", "url", "", { placeholder: "http://127.0.0.1:8080", inputmode: "url" }),
-      "Where your server answers. It has to be on this PC."),
+      "Where the server answers: http://127.0.0.1:8080/v1 for one on this PC, http://192.168.1.20:8080/v1 for one on another PC in your network, https:// for one on the internet."),
     asked(s),
     say(`This server ${RECEIVES}`),
+    say("A service that costs money is better added under Run Management, Models, \"Add a cloud model\": that has a daily limit, this has none.", "note"),
     say("Stop and Emergency stop end only what this program asks of it. The server itself may go on: end it where you started it.", "note"),
     button("test", "Test", testServer, null, { disabled: s.test?.state === "working" }),
     tested(s));
@@ -333,7 +334,7 @@ function engine(s, way) {
     way === "ours" ? el("div", { role: "radiogroup", "aria-label": "For your graphics card", class: "inner" }, options, s.why ? say(s.why, "note") : null) : null,
     choice("way", "program", way, "Start my own engine program", "An engine on this PC. It is started and ended together with your run.", null, false, to),
     way === "program" ? ownProgram(s) : null,
-    choice("way", "own", way, "It already runs", "A server on this PC that you start and end yourself.", null, false, to),
+    choice("way", "own", way, "It already runs", "A server on this PC, on another PC or online. The harness only talks to it, and never starts or ends it.", null, false, to),
     way === "own" ? ownRunning(s) : null);
 }
 

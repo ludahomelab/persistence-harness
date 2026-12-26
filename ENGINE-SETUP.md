@@ -1,7 +1,7 @@
 Connect a local model server
 ============================
 
-The default setting, inference = "managed", keeps the existing launcher. To use another engine, start its local OpenAI-compatible server yourself. Keep it running while the harness uses it. The harness will send it private run data, so use a server you trust and check where it forwards requests.
+The default setting, inference = "managed", keeps the existing launcher. To use another engine, start its OpenAI-compatible server yourself, on this PC or another. Keep it running while the harness uses it. The harness will send it private run data, so use a server you trust and check where it forwards requests.
 
 Set the model, context size, quantization, reasoning mode and chat template in the server. It must support GET /v1/models and streaming POST /v1/chat/completions with tool calls, call indices, a tool_calls finish reason and tool replies. Verify that its template safely handles control tokens in untrusted text. A plain text completion API alone is insufficient.
 
@@ -10,7 +10,7 @@ In the application, setup does this for you: "It already runs" for a server you 
 Check the connection
 --------------------
 
-Run these commands from the repository root with the project's Python environment. Replace the port with yours. The harness accepts local HTTP on 127.0.0.1, localhost or [::1] with an explicit port. For bearer authentication, set HARNESS_MODEL_API_KEY in the environment of both the check and the harness. Keep keys out of files and URLs.
+Run these commands from the repository root with the project's Python environment. Replace the port with yours. The harness accepts HTTP on this PC (127.0.0.1, localhost or [::1]) and on a private or Tailscale number in your own network, such as http://192.168.1.20:8080/v1, and HTTPS anywhere. For bearer authentication, set HARNESS_MODEL_API_KEY in the environment of both the check and the harness. Keep keys out of files and URLs.
 
     python -m harness.endpoint --url http://127.0.0.1:1234/v1
 

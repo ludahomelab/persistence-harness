@@ -1,10 +1,11 @@
-"""Attach to a trusted local Chat Completions server without owning its process."""
+"""Attach to a trusted Chat Completions server, on this PC or another, without owning its process."""
 
 import argparse
 import json
 import os
 import re
 import socket
+import ssl
 import sys
 from contextlib import suppress
 from dataclasses import asdict, dataclass, replace
@@ -12,7 +13,7 @@ from pathlib import Path
 
 import httpx
 
-from . import context_limits
+from . import cloud, context_limits
 from .config import Settings
 from .local_client import DONE, LocalModel, to_openai_messages
 from .model import ModelFatal, ModelUnavailable, Verdict
@@ -22,13 +23,32 @@ from .toolcheck import as_openai
 LAST_PORT = 65535
 
 
-def origin(url: str) -> str:
-    """Accept loopback only, with an optional API version. Do not forward private data via DNS."""
+def local(url: str) -> str | None:
+    """The address of a server on this PC, without its API version. None for any other."""
     match = re.fullmatch(r"http://(127\.0\.0\.1|localhost|\[::1\]):([0-9]{1,5})(?:/v1)?/?", url)
     if not match or not 1 <= int(match[2]) <= LAST_PORT:
-        raise ValueError("Use a local HTTP server URL such as http://127.0.0.1:1234/v1")
+        return None
     host = "127.0.0.1" if match[1] == "localhost" else match[1]
     return f"http://{host}:{int(match[2])}"
+
+
+def origin(url: str) -> str:
+    """The address without its API version: this PC, a number in the owner's own network, or https
+    to anywhere. Without encryption nothing goes to a name, which could lead out of that network."""
+    return local(url) or cloud.address(url).removesuffix("/v1")
+
+
+def seen_from_the_start(tls: ssl.SSLContext, opened) -> ssl.SSLContext:
+    """`opened` gets the encrypted socket before it says its first word. The plain one it is made of
+    is given up at that moment, so whoever kept that one has nothing left to cut."""
+
+    class Socket(ssl.SSLSocket):
+        def do_handshake(self, *given):
+            opened(self)
+            super().do_handshake(*given)
+
+    tls.sslsocket_class = Socket
+    return tls
 
 
 def validate(s: Settings) -> None:
@@ -172,7 +192,7 @@ class EndpointModel(LocalModel):
     broken_stream = "The local inference stream failed"
 
     def __init__(self, settings, *, held=lambda: False, transport=None, found=None, api_key=None):
-        url = self._address(settings)
+        self.url = url = self._address(settings)
         self.found = found or {}
         self._answers = self.found.get("answers", False)
         self.keeps_thinking = self._answers and settings.keep_thinking
@@ -190,6 +210,9 @@ class EndpointModel(LocalModel):
         return origin(settings.server_url)
 
     def _client(self, transport, **more):
+        if self.url.startswith("https:") and "verify" not in more:
+            tls = httpx.create_ssl_context(trust_env=False)
+            more["verify"] = seen_from_the_start(tls, self._see)
         return httpx.Client(
             trust_env=False,
             follow_redirects=False,
@@ -213,12 +236,19 @@ class EndpointModel(LocalModel):
                 self.cancel()
                 raise ModelUnavailable("PC mode is active")
 
+    def _see(self, sock) -> None:
+        """The encrypted socket, which a stop then cuts."""
+        self._socket = sock
+        if self._held():
+            self.cancel()
+            raise ModelUnavailable("PC mode is active")
+
     def cancel(self, reason=None):
         sock = self._socket
         if sock is not None:
             self._cancel_reason = reason
             with suppress(OSError):
-                sock.shutdown(socket.SHUT_RDWR)
+                socket.socket.shutdown(sock, socket.SHUT_RDWR)
             with suppress(OSError):
                 sock.close()
 
@@ -410,7 +440,7 @@ class EndpointModel(LocalModel):
         if not reply.stopped and reply.stop_reason != "max_tokens":
             has_calls = any(b["type"] == "tool_use" for b in reply.content)
             if has_calls != (reply.stop_reason == "tool_use"):
-                raise ModelUnavailable("The local server did not finish a structured tool call")
+                raise ModelUnavailable("The server did not finish a structured tool call")
         return reply
 
 
@@ -445,7 +475,8 @@ class EndpointModel(LocalModel):
     def _raise_for(status, _body):
 
         detail = (
-            "Check HARNESS_MODEL_API_KEY."
+            "The server did not accept the key. Type the server's own key again"
+            " (HARNESS_MODEL_API_KEY for a run made by hand)."
             if status in (401, 403)
             else "Check endpoint and model settings."
         )

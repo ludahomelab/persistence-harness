@@ -230,7 +230,7 @@ class Models:
             }
 
     def _do_server(self, given: dict) -> dict:
-        """A model that a server on this PC holds now, such as the one loaded in Strata."""
+        """A model that a server holds now, such as the one loaded in Strata."""
         if run := self.out.at_work():
             raise Refused(f"{run} is working. Stop it first: the test needs the server for itself.")
         try:
