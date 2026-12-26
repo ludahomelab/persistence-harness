@@ -90,61 +90,6 @@ def ensure_host(data: Path, seconds: float = START_SECONDS) -> None:
     raise SystemExit(f"It did not start. What it said is in {LOG}")
 
 
-def edge() -> Path | None:
-    """Microsoft Edge, which Windows 11 has."""
-    for name in ("ProgramFiles(x86)", "ProgramFiles"):
-        program = Path(os.environ.get(name, "")) / "Microsoft/Edge/Application/msedge.exe"
-        if program.is_absolute() and program.is_file():
-            return program
-    return None
-
-
-def is_ours(title: str, sort: str, name: str) -> bool:
-    """Whether a window of this title and class is the page's own. A tab of a browser has the
-    browser's name at the end of its title."""
-    return sort == "Chrome_WidgetWin_1" and title.endswith(name)
-
-
-def bring_back(name: str) -> bool:
-    """Puts the page's window in front, if it is open already."""
-    import ctypes
-    from ctypes import wintypes as w
-
-    user, found = ctypes.WinDLL("user32"), []
-
-    @ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
-    def look(window, _):
-        title, sort = ctypes.create_unicode_buffer(300), ctypes.create_unicode_buffer(100)
-        user.GetWindowTextW(w.HWND(window), title, 300)
-        user.GetClassNameW(w.HWND(window), sort, 100)
-        if user.IsWindowVisible(w.HWND(window)) and is_ours(title.value, sort.value, name):
-            found.append(w.HWND(window))
-        return not found
-
-    user.EnumWindows(look, 0)
-    if not found:
-        return False
-    if user.IsIconic(found[0]):
-        user.ShowWindow(found[0], 9)          # SW_RESTORE
-    user.SetForegroundWindow(found[0])
-    return True
-
-
-def show(address: str) -> str:
-    """Opens the page in a window of its own, which has its own button in the taskbar. Without
-    Edge it is a tab of the browser. Says which."""
-    if program := edge():
-        try:
-            subprocess.Popen([str(program), f"--app={address}"], stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             creationflags=0x00000008)
-            return "in its own window"
-        except OSError:
-            pass
-    webbrowser.open(address)
-    return "in your browser"
-
-
 def show_icon(data: Path) -> None:
     """The icon beside the clock (icon.ps1). A second one ends by itself, and the program works
     without any."""
@@ -161,17 +106,12 @@ def show_icon(data: Path) -> None:
 
 
 def open_page(data: Path) -> None:
-    # (a window left from before the host was started shows a page that has ended)
-    if answers(data) and bring_back(data.name):
-        show_icon(data)
-        print("The page was open already.")
-        return
     ensure_host(data)
     ticket = ask(data, "POST", "/host/ticket")["ticket"]
     address = said(data)["address"].rstrip("/")
-    where = show(f"{address}/host/enter?ticket={quote(ticket)}")
+    webbrowser.open(f"{address}/host/enter?ticket={quote(ticket)}")
     show_icon(data)
-    print(f"The page is open {where}.")
+    print("The page is open in your browser.")
 
 
 def stop_all(data: Path) -> bool:
