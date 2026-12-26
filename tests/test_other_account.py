@@ -22,7 +22,7 @@ class Case(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
-        self.data = Path(folder.name)
+        self.data = Path(folder.name).resolve()  # (the short form, RUNNER~1, is refused as a link is)
         self.remote = self.made()
 
     def made(self):
