@@ -5,12 +5,14 @@ A request gets further only if all of this holds, and no header is believed befo
   - the connection was made by Tailscale's own service on this PC, so no other program here can
     write the headers below itself;
   - Tailscale names one caller, and it is the login this PC is signed in with (asked at the
-    request, at most 30 seconds old; signed out or switched off: nobody gets in). Serve sets that
+    request, at most 30 seconds old; signed out or switched off: nobody gets in), or the one other
+    login that the owner named at this PC (Remote.also). Serve sets that
     header itself and drops one the caller sent; it sets none for the public internet (Funnel);
   - it did not start on this PC, where Tailscale would name the owner for any program. Such a one
     is refused with our mark, by which "Test" sees that the whole way works;
   - it asks for exactly this address, and nothing says that it comes from another website.
-Whoever fails is told nothing. After that it depends on the device:
+Whoever fails is told nothing, but for a page opened with another login: that one is told how the
+owner can change it. After that it depends on the device:
   - one that was not added sees the page for asking, or for giving a code, and nothing else. Only a
     few of them are answered at a time, and not for long, so that a stop from an added one always
     has room;
@@ -71,6 +73,13 @@ ELSEWHERE = (
     "It does not open from a link on another website. Type its address, or use your bookmark.",
 )
 OTHER_SITE = "from another website"
+OTHER_LOGIN = "another login"
+NOT_LET_IN = (
+    "This Tailscale account is not let in",
+    "This device reaches the PC, but it is signed in to Tailscale with another account. Sign in here "
+    "with the account of the PC. Or, at the PC, open Settings, Devices and add this account under "
+    "\"Another Tailscale account\".",
+)
 THIS_PC = "from this PC itself"
 USE_THE_WINDOW = (
     "This address is for your other devices",
@@ -244,6 +253,7 @@ class RemoteFront(Front):
         self.entry, self.local = entry, entry.local
         self.devices, self.service, self.login = entry.devices, entry.service, entry.login
         self._lines_open: dict[socket.socket, str] = {}
+        self._others: set[socket.socket] = set()
         self._closed = False
         self._holding = threading.Lock()
         self.strangers = threading.BoundedSemaphore(STRANGERS)
@@ -279,6 +289,7 @@ class RemoteFront(Front):
     def lets_go(self, line: socket.socket) -> None:
         with self._holding:
             self._lines_open.pop(line, None)
+            self._others.discard(line)
 
     def cut(self, device: str | None = None) -> None:
         """Ends the open connections of this device, or all. What was passed on already goes on."""
@@ -286,6 +297,22 @@ class RemoteFront(Front):
             self._closed = self._closed or device is None
             lines = [x for x, owner in self._lines_open.items() if device in (None, owner)]
             for line in lines:
+                with contextlib.suppress(OSError):
+                    line.shutdown(socket.SHUT_RDWR)
+
+    def lets_in(self, login: str, own: str, line: socket.socket) -> bool:
+        """The PC's own login, or the other one the owner named. The line of that one is noted before
+        it is looked at who is let in now, so that cut_others() cannot miss it."""
+        if login == own:
+            return True
+        with self._holding:
+            self._others.add(line)
+        return bool(login) and login == self.entry.also()
+
+    def cut_others(self) -> None:
+        """Ends the open connections of the other login. Those of the PC's own go on."""
+        with self._holding:
+            for line in self._others:
                 with contextlib.suppress(OSError):
                     line.shutdown(socket.SHUT_RDWR)
 
@@ -330,8 +357,8 @@ class RemoteHandler(Handler):
             if len(got := self.headers.get_all(name, [])) != 1:
                 return f"not exactly one {name}"
             one[name] = got[0].strip().lower()
-        if one["Tailscale-User-Login"] != now.login:
-            return "another login"
+        if not front.lets_in(one["Tailscale-User-Login"], now.login, self.connection):
+            return OTHER_LOGIN
         if "Tailscale-Funnel-Request" in self.headers:
             return "from the internet"
         if one["Host"] != front.address or now.host != front.host:
@@ -353,6 +380,8 @@ class RemoteHandler(Handler):
             link = (self.command, self.path, self.headers.get("Sec-Fetch-Mode"))
             if why == OTHER_SITE and link == ("GET", "/", "navigate"):
                 return self._words(HTTPStatus.FORBIDDEN, *ELSEWHERE)
+            if why == OTHER_LOGIN and link == ("GET", "/", "navigate"):
+                return self._words(HTTPStatus.FORBIDDEN, *NOT_LET_IN)
             if why != THIS_PC:
                 return self._answer(HTTPStatus.FORBIDDEN, b"", "text/plain")
             mark = {remote.MARK_HEADER: self.server.entry.mark}
@@ -492,6 +521,7 @@ class Entry:
         self.local, self.devices, self.login = local, devices, login
         self.service, self.port = service or Service(), port
         self.mark = ""
+        self.also: Callable[[], str] = lambda: ""
         self.page_key = secrets.token_urlsafe(
             32
         )
@@ -527,6 +557,10 @@ class Entry:
                 front.cut()
                 front.shutdown()
                 front.server_close()
+
+    def cut_others(self) -> None:
+        if (front := self._front) is not None:
+            front.cut_others()
 
     def cut(self, device: str) -> None:
         if (front := self._front) is not None:

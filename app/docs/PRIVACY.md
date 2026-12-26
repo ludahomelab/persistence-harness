@@ -190,7 +190,9 @@ and privacy statement. You install it and sign in yourself.
   network, is put into a public list of security certificates. Anyone can read
   that list.
 - Only devices signed in to Tailscale with the same account as this PC are let
-  in. Each must first be allowed by you, or give a code from you.
+  in, and those of one other account if you add it at the PC. Each must first be
+  allowed by you, or give a code from you. The name of that other account is kept
+  on this PC only.
 - A device you added can do everything you can do at the PC, also add and remove
   other devices. If you lose one, remove it at the PC or on another device: it is
   shut out at once. Remove it in Tailscale too.

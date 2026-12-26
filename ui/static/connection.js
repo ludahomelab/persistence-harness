@@ -37,7 +37,7 @@ function connectionTrouble(error, here = onThisPC(), online = navigator.onLine !
     if (!online) return say("This device is offline", "Check its Wi-Fi or mobile connection.");
     return say("The PC cannot be reached", "Check that Tailscale is on, on this device. If it is, the PC may be off, asleep or offline.");
   }
-  if (error.status === 403 && !here) return say("The PC refused this device", "Check in Tailscale that this device is signed in with your own account.", { now: true });
+  if (error.status === 403 && !here) return say("The PC refused this device", "Check in Tailscale that this device is signed in with an account that the PC lets in.", { now: true });
   if (error.status === 409) return say("The program shows something else now", here ? "It switched to another run. Use the page that opened then." : "Load this page again.");
   if (error.status === 502 && !here) return say("The PC answers, but its remote entry is off", "It has to be started on the PC.");
   if ([502, 503, 504].includes(error.status)) return say("The PC answers, but the program does not", "It may be starting. If it stays so, load this page again.");

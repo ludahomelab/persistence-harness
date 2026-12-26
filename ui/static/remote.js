@@ -40,7 +40,7 @@ const REMOTE_PROBLEMS = {
   failed: "That did not work. Check again to see how it stands.",
 };
 const REMOTE_FAULTS = [
-  ["The address does not open on the phone", "Is Tailscale on there, with the same account? The first visit can take a minute."],
+  ["The address does not open on the phone", "Is Tailscale on there, with the account of this PC or the other one you added below? The first visit can take a minute."],
   ["It worked before", "This PC has to be on, awake and signed in, with this program open."],
   ["The browser warns about the certificate", "HTTPS has to be on in Tailscale, on its DNS page. A new name needs some minutes."],
 ];
@@ -99,10 +99,10 @@ function remoteNodes(now, check) {
   if (problem?.command) nodes.push(copyLine(problem.command, "the line for PowerShell"));
   if (problem?.link) nodes.push(remoteLink(problem.link, "Open Tailscale's page"));
   if (now.state === "busy") return [...nodes, ...remoteBusy(now, button)];
-  if (now.state === "on") return [...nodes, ...remoteOn(now, button)];
+  if (now.state === "on") return [...nodes, ...remoteOn(now, button, check)];
   const again = button("Check again");
   if (now.state === "not_installed") nodes.push(el("div", { class: "row" }, remoteLink("https://tailscale.com/download/windows", "Open tailscale.com"), again));
-  else if (now.state === "ready" && now.available && now.address) nodes.push(...remoteBefore(now, check), el("div", { class: "row" }, again, leftover()), el("div", { id: "remote-devices" }));
+  else if (now.state === "ready" && now.available && now.address) nodes.push(...remoteBefore(now, check), el("div", { class: "row" }, again, leftover()), otherAccount(now, check), el("div", { id: "remote-devices" }));
   else nodes.push(el("div", { class: "row" }, again, leftover()));
   if (!now.available && !kind) nodes.push(el("p", { class: "muted", text: REMOTE_PROBLEMS.not_available }));
   return nodes;
@@ -121,13 +121,13 @@ function remoteBefore(now, check) {
   return [el("p", {}, "This will be the address: ", el("strong", { id: "remote-address", text: now.address })),
     el("ul", {},
       el("li", { text: `The name of this PC in Tailscale, "${now.name}", goes into a public list of certificates, together with the name of your network. Anyone can read that list. If you do not want this, change the name in Tailscale first.` }),
-      el("li", { text: "Only devices in your Tailscale network, and people you shared this PC with there, can reach the address. They see nothing until you allow them here." }),
+      el("li", { text: "Only devices signed in to Tailscale with the same account as this PC can ask to connect, and you allow each one here. Sharing this PC in Tailscale is not enough: a device with another account is refused, unless you add that account below." }),
       ...(now.address.endsWith(":8443") ? [el("li", { text: "Something else is served at the ordinary address of this PC. A browser sends it the key of your device, too. Switch on only if you trust it." })] : []),
       el("li", { text: "When this program is closed, the address is taken away. It comes back at the next start." })),
     el("div", { class: "row" }, el("button", { type: "button", id: "remote-on", class: "primary", text: "Switch on", onclick: () => check("on", { address: now.address }) }))];
 }
 
-function remoteOn(now, button) {
+function remoteOn(now, button, check) {
   const nodes = [copyLine(now.address, "the address"),
     el("div", { class: "row" }, button("Test", "test"), button("Check again"), button("Switch off", "off", { id: "remote-off" }))];
   if (now.reached !== null) {
@@ -136,8 +136,24 @@ function remoteOn(now, button) {
       : "The address did not answer as it should. A new address can need some minutes. Then test again." }));
   }
   nodes.push(el("details", {}, el("summary", { text: "If it does not work" }), el("dl", {}, ...REMOTE_FAULTS.flatMap(([what, help]) => [el("dt", { text: what }), el("dd", { text: help })]))));
-  nodes.push(el("div", { id: "remote-devices" }));
+  nodes.push(otherAccount(now, check), el("div", { id: "remote-devices" }));
   return nodes;
+}
+
+// One more account whose devices may ask to connect. Only at the PC can it be changed (app/remote.py).
+function otherAccount(now, check) {
+  const box = el("div", { id: "remote-account" }, el("h3", {}, "Another Tailscale account", infoButton("another account", "For your own devices that use another Tailscale account. " +
+    "Share this PC with that account in Tailscale first. Each device still has to be allowed here, or give a code. An allowed device can do everything you can do at the PC, so add only an account that is yours.")));
+  if (S.info.afar) box.append(el("p", { text: now.also ? `Devices of ${now.also} can ask to connect too.` : "None is added." }), el("p", { class: "small muted", text: "This can only be changed at the PC." }));
+  else if (now.also) box.append(el("p", { text: `Devices of ${now.also} can ask to connect too.` }),
+    el("div", { class: "row" }, el("button", { type: "button", id: "account-remove", text: "Remove this account", onclick: () => check("account", { login: "" }) })));
+  else {
+    const login = el("input", { type: "email", id: "account-login", autocomplete: "off", spellcheck: "false", maxlength: "254" });
+    const add = () => { if (login.value.trim()) check("account", { login: login.value }); };
+    login.addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
+    box.append(el("label", { for: "account-login", text: "Its name, as Tailscale shows it" }), el("div", { class: "row" }, login, el("button", { type: "button", id: "account-add", text: "Add", onclick: add })));
+  }
+  return box;
 }
 
 // ---- the devices that were added (app/devices.py): each can do everything that can be done at the PC
@@ -202,7 +218,7 @@ function deviceRow(device, now, get, said) {
   return row;
 }
 
-const deviceAdd = (get) => [el("p", { class: "small muted", text: "On the new device, switch on Tailscale with your account and open the address above. It asks here, and you press Allow." }),
+const deviceAdd = (get) => [el("p", { class: "small muted", text: "On the new device, switch on Tailscale with the account of this PC, or the other one you added, and open the address above. It asks here, and you press Allow." }),
   el("div", { class: "row" }, el("button", { type: "button", id: "device-add", text: "Use a QR code", onclick: () => get("add") }))];
 
 // The square and the link beside it are the same: the code stands behind the "#", which no browser sends anywhere.
@@ -212,7 +228,7 @@ function deviceCode(offer, address, get) {
   const picture = qrPicture(link, "QR code with the link");
   return [el("div", { class: "checkpoint-ask", role: "group", "aria-label": "Add a device" },
     el("strong", { text: "On the new device" }),
-    el("div", { text: `${picture ? "Scan the square with its camera, or open this link there." : "Open this link there."} Tailscale has to be on there, with your account.` }),
+    el("div", { text: `${picture ? "Scan the square with its camera, or open this link there." : "Open this link there."} Tailscale has to be on there, with the account of this PC or the other one you added.` }),
     el("div", { class: "device-code" }, picture, el("div", { class: "device-ways" }, copyLine(link, "the link for the new device", "Copy link"),
       el("div", {}, el("div", { class: "small muted", text: "Or open the address above there and type this code:" }), el("output", { id: "device-code", text: shown })))),
     el("div", { class: "small muted", text: `It works once, until ${new Date(Date.now() + offer.seconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. Five wrong tries end it.` }),
