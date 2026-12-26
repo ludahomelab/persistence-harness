@@ -307,6 +307,8 @@ class Host:
         entry = Entry(self.front, devices, login, port=self.entry_port)
         self.remote = remote.Remote(self.data, entry, tool=self.tool(), port=self.entry_port)
         entry.mark = self.remote.mark
+        entry.also = lambda: self.remote.also
+        self.remote.also_changed = entry.cut_others
         contact = self.product.get("address", "https://localhost")
         self.notices = notices.Notices(self.data, contact, devices.there)
         cut = devices.removed

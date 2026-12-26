@@ -395,6 +395,10 @@ open run did so far.
 A device you allow can do everything you can do at the PC. Lost one? Click "Remove"
 on the same page. The PC has to be on, with the program open.
 
+Does the other device use another Tailscale account of yours? Share this PC with that
+account in Tailscale. Then, at the PC, add the account under "Settings", "Devices",
+"Another Tailscale account". Sharing alone is not enough.
+
 Notifications on an iPhone need the page as an app: open it in Safari, tap
 "Share", then "Add to Home Screen".
 

@@ -13,6 +13,9 @@ What others serve is never changed: a port that is named anywhere in what Tailsc
 as taken. What we put in is written down before it is put in, in <data>\\host\\remote.json. Only an
 entry that stands there *and* still leads to our own port is ours, and only that is taken out.
 
+One more Tailscale account can be named at this PC, whose devices may ask to connect as those of
+the PC's own do. It stands in <data>\\host\\remote-account.json; what cannot be read is nobody.
+
 Tailscale's makers say that the form of these answers can change. So each is read by its shape; what
 cannot be read is "not known", and then nothing is switched. No output, name or address of it goes
 into a log or a fault's words.
@@ -56,9 +59,11 @@ BODY_LIMIT = 1024
 MARK_HEADER = "X-App-Reached"
 
 ROUTE = "/api/remote"
-ROUTES = frozenset({ROUTE, *(f"{ROUTE}/{act}" for act in ("on", "off", "cancel", "test"))})
+ACTS = ("on", "off", "cancel", "test", "account")
+ROUTES = frozenset({ROUTE, *(f"{ROUTE}/{act}" for act in ACTS)})
 
 _HOST = re.compile(r"(?=.{4,253}\Z)[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+")
+_LOGIN = re.compile(r"(?=.{3,254}\Z)[!-?A-~]+@[!-?A-~]+")
 _LINK = re.compile(r"https://login\.tailscale\.com/[A-Za-z0-9/_.~?=&%+-]{1,300}")
 _NAMED_PORT = re.compile(r"(?:.*:)?([0-9]{1,5})")
 _REFUSED = re.compile(r"access (?:is )?denied|permission denied|operation not permitted", re.I)
@@ -297,6 +302,9 @@ def _names(peers, user) -> dict[str, str]:
 class Remote:
     def __init__(self, data: Path, entry=None, *, tool: _Tool | None = None, port=ENTRY_PORT):
         self._file = data / "host" / "remote.json"
+        self._account_file = data / "host" / "remote-account.json"
+        self.also = self._read_account()
+        self.also_changed: Callable[[], None] = lambda: None
         self._entry, self._tool = entry, tool or _Tool()
         self._target = f"http://127.0.0.1:{port}"
         self.mark = secrets.token_urlsafe(16)
@@ -342,6 +350,32 @@ class Remote:
         return kept
 
 
+
+    def _read_account(self) -> str:
+        """The other account that is let in, or "" for none."""
+        try:
+            login = json.loads(self._account_file.read_text("utf-8"))["login"]
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+            return ""
+        return login.lower() if type(login) is str and _LOGIN.fullmatch(login) else ""
+
+    def name_account(self, login: str) -> None:
+        """Another one, or "" for none. Nobody is let in by it before it is saved; whoever came in
+        by the one before is shut out even when saving fails."""
+        before, self.also = self.also, ""
+        if before and before != login:
+            self.also_changed()
+        new = self._account_file.with_suffix(".new")
+        try:
+            if login:
+                new.parent.mkdir(parents=True, exist_ok=True)
+                new.write_text(json.dumps({"login": login}), "utf-8")
+                new.replace(self._account_file)
+            else:
+                self._account_file.unlink(missing_ok=True)
+        except OSError:
+            raise RemoteError("record") from None
+        self.also = login
 
     def _here(self) -> Here:
         try:
@@ -693,6 +727,7 @@ class Remote:
             "wanted": False,
             "reached": self._reached,
             "available": self._entry is not None,
+            "also": self.also,
         }
         if doing or not self._turn.acquire(timeout=READ_SECONDS):
             return said
@@ -733,7 +768,7 @@ class Remote:
         return now
 
     def answer(
-        self, method: str, path: str, body: dict | None = None, _asker=None
+        self, method: str, path: str, body: dict | None = None, asker=None
     ) -> tuple[int, dict]:
         """The page's requests, from this PC or from an added device."""
         act = path.removeprefix(f"{ROUTE}/")
@@ -741,6 +776,8 @@ class Remote:
             return HTTPStatus.OK, self.look()
         if method != "POST" or path not in ROUTES or path == ROUTE:
             return HTTPStatus.NOT_FOUND, {"error": "there is nothing here"}
+        if act == "account":
+            return self._account(body, asker)
         if act == "on":
             agreed = body.get("address") if isinstance(body, dict) else None
             if type(agreed) is not str or not agreed.startswith("https://"):
@@ -752,6 +789,24 @@ class Remote:
             taken = {"off": self.switch_off, "cancel": self.cancel, "test": self.test}[act]()
         if not taken:
             return HTTPStatus.CONFLICT, {"error": "Something else is under way. Try again."}
+        return HTTPStatus.OK, self.look()
+
+    def _account(self, body: dict | None, asker) -> tuple[int, dict]:
+        """Who may ask to connect is decided at the PC only, not on a device that was let in."""
+        if asker is not None:
+            return HTTPStatus.FORBIDDEN, {"error": "This can only be changed at the PC."}
+        login = body.get("login") if isinstance(body, dict) else None
+        login = login.strip().lower() if type(login) is str else None
+        if login is None or (login and not _LOGIN.fullmatch(login)):
+            return HTTPStatus.BAD_REQUEST, {
+                "error": "Write the account as Tailscale shows it, such as name@example.com."
+            }
+        try:
+            self.name_account(login)
+        except RemoteError:
+            return HTTPStatus.INTERNAL_SERVER_ERROR, {
+                "error": "This could not be saved, so it may be as before at the next start. Try again."
+            }
         return HTTPStatus.OK, self.look()
 
 
