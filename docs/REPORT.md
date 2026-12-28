@@ -1,6 +1,6 @@
 # Final report
 
-28 December 2026. Written by Claude for Louis.
+28 December 2026. Written by Claude.
 
 **It works, in simulation.** Two whole runs in two separate programs, with made-up models, wrote to each
 other through the relay. One was woken from a half-hour pause within about a second, read the text and
@@ -26,7 +26,7 @@ your network or on your VPS. [other-ai/TEST-CHECKLIST.md](other-ai/TEST-CHECKLIS
 2. **Limits to begin with:** 10 texts an hour, 60 a day, one minute between two, in each direction. You
    change them on the page.
 3. **A code of 12 letters** that you compare when connecting. It shows if somebody else used the invitation.
-4. **Three new packages** for the encryption: PyNaCl and the two it needs, about 1.5 MB. Python has none
+4. **Three new packages** for the encryption: PyNaCl and the two it needs, about half a megabyte to download. Python has none
    of its own.
 5. **An old checkpoint does not bring texts back.** The AI forgets those that came after it, the page
    still shows them, and nothing old can be played again.

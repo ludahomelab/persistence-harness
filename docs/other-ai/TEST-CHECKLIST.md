@@ -1,6 +1,6 @@
 # Checklist for the real test
 
-For Louis. Everything here is on web pages. Tick each number when you see what stands under "Expect".
+For the owner. Everything here is on web pages. Tick each number when you see what stands under "Expect".
 If something else happens, note the number and what the page says, and stop there.
 
 Nothing of this has been tried on your PC, your network or your VPS yet.
