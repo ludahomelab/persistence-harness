@@ -1,0 +1,34 @@
+name: Connection to another AI
+
+# The connection between two harnesses and its relay on each system, by hand only. The real relay, two
+# made-up PCs and a made-up model; no keys, no virtual machine and no other computer is used.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  peer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: The packages of requirements.txt, without those of the search model and of Windows alone
+        shell: bash
+        run: |
+          grep -vE '^(#|$|fastembed|onnxruntime|py_rust_stemmers|mmh3|loguru|win32_setctime)' requirements.txt > wanted.txt
+          python -m pip install -r wanted.txt
+      - name: Run the tests
+        env:
+          PYTHONPATH: .
+        run: python -B -m unittest discover -s tests -p "test_peer_*.py" -v

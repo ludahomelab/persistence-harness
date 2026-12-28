@@ -402,7 +402,7 @@ class Links:
     def send(self, made: str, mid: str, text: str, *, check: bool = False) -> int | None:
         """A message of the model's. `check`: only whether it would be taken. The same id twice is
         kept once. NotSent when it is not taken."""
-        now = self.clock()
+        now, at = self.clock(), None
         with self._open(make=True) as db, store.writing(db):
             row = db.execute("SELECT * FROM connections WHERE id=?", (made,)).fetchone()
             if row is not None and not check:
@@ -415,11 +415,13 @@ class Links:
                 raise NotSent("ended")
             if row["paused_here"] or row["paused_there"]:
                 raise NotSent("paused")
-            if check:
-                if (at := self._within(db, row, "out", now)) is not None:
-                    raise NotSent("limit", at)
-                return None
-            return self._queue(db, row, TEXT, mid=mid, text=text)
+            if not check:
+                return self._queue(db, row, TEXT, mid=mid, text=text)
+            at = self._within(db, row, "out", now)
+        # Said after the transaction: what it set right of a wrong clock's times is to stay.
+        if at is not None:
+            raise NotSent("limit", at)
+        return None
 
     def next_in(self, made: str) -> tuple[sqlite3.Row | None, float | None]:
         """The message the model gets next, if one may be given now; else when the next may."""

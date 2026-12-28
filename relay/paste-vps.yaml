@@ -262,21 +262,19 @@ configs:
               return {"room": room, "keep": self.s.keep, "largest": self.s.message_bytes}
 
           def join(self, room: str, said: dict) -> dict:
-              """Once. The token is used up in the same transaction that lets the second side in."""
+              """Once. The token is used up in the same transaction that lets the second side in. It is random
+              and long, so wrong tries need no count, and nobody can shut the right one out with them."""
               token, side, hello = said.get("join"), said.get("side"), said.get("hello")
               if type(token) is not str or type(side) is not str or not _HASH.fullmatch(side):
                   raise Refused(400, "The request could not be read.")
               body = _bytes(hello)
               if not body or len(body) > min(SMALL_BODY, self.s.message_bytes):
                   raise Refused(400, "The request could not be read.")
-              if self._too_many_wrong():
-                  raise Refused(429, "Too many wrong tries. Try again in a minute.")
               with self._writing() as now:
                   row = self.db.execute("SELECT * FROM rooms WHERE id=?", (room,)).fetchone()
                   good = row is not None and row["join_hash"] is not None
                   good = good and hmac.compare_digest(row["join_hash"], hashed(token))
                   if not good:
-                      self._count_wrong()
                       raise Refused(410, "This invitation is not valid any more.")
                   if now >= row["join_until"]:
                       raise Refused(410, "This invitation is too old.")

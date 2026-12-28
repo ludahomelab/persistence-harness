@@ -2,6 +2,7 @@
 this PC. Names, runs and keys are invented. The keys are kept as they are (no protected storage)."""
 import contextlib
 import json
+import socket
 import sys
 import tempfile
 import threading
@@ -9,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from harness import peer_link, peer_store
+from harness.model import say, text, tool_use
 from harness.peer_link import Courier, Links
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +42,20 @@ def plain_keys(case):
         case.addCleanup(patch.stop)
 
 
+class Server(relay_program.Server):
+    """Its open connections break off when it stops, as those of a program that ends do."""
+
+    def process_request(self, request, client_address):
+        self.open = [*getattr(self, "open", []), request]
+        super().process_request(request, client_address)
+
+    def server_close(self):
+        super().server_close()
+        for request in getattr(self, "open", []):
+            with contextlib.suppress(OSError):
+                request.shutdown(socket.SHUT_RDWR)
+
+
 class MadeUpRelay:
     """relay/relay.py as it is, on a free port of this PC. `stop` and `start` again: the same store."""
 
@@ -54,7 +70,7 @@ class MadeUpRelay:
 
     def start(self):
         self.relay = relay_program.Relay(relay_program.Settings(self.settings), clock=self.clock)
-        self.server = relay_program.Server(self.relay, ("127.0.0.1", self.port))
+        self.server = Server(self.relay, ("127.0.0.1", self.port))
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
 
@@ -79,7 +95,7 @@ class Side:
         self.run.mkdir()
         self.clock = Clock()
         self.links = Links(self.home, clock=self.clock, **({"transport": transport} if transport else {}))
-        self.mark = None
+        self.case, self.courier, self.mark = case, None, None
         self.sent = self.calls = 0
 
     @contextlib.contextmanager
@@ -98,13 +114,15 @@ class Side:
         return rows[0] if rows else None
 
     def work(self):
-        courier = Courier(self.links, self.row["id"])
-        try:
-            return courier.work()
-        finally:
-            courier.close()
+        made = self.row["id"]
+        if self.courier is None or self.courier.made != made:
+            self.courier = Courier(self.links, made)
+            self.case.addCleanup(self.courier.close)
+        return self.courier.work()
 
     def say(self, text, mid=""):
+        """As the model's own tool does it: first whether it may, then the text."""
+        self.links.send(self.row["id"], "", text, check=True)
         self.sent += 1
         return self.links.send(self.row["id"], mid or f"{self.sent:032x}", text)
 
@@ -158,7 +176,7 @@ class Loop:
 
         self.side, self.model = side, ScriptedModel([])
         self.slept = []
-        settings = {"door": "none", "world": "", "poll_seconds": 1.0} | settings
+        settings = {"door": "none", "world": "", "poll_seconds": 1.0, "turnover_tokens": 1000} | settings
         if not settings["world"]:
             del settings["world"]
         self.s = Settings(data_dir=side.run / "data", world_dir=side.run / "world", **settings)
@@ -168,6 +186,14 @@ class Loop:
             self.h.redescribe = lambda: program.describe_life(self.h, None)
             self.h.description = self.h.redescribe()
         case.addCleanup(self.close)
+
+    def next_context(self):
+        """The model ends its context, and the next one opens."""
+        before = self.h.store.get("context_no")
+        self.side.calls += 1
+        end = tool_use(f"call_{self.side.calls}", "end_context", text="I go on with the list.")
+        self.step(say(end), say(text("A new context.")))
+        assert self.h.store.get("context_no") == before + 1
 
     def _sleep(self, seconds):
         self.slept.append(seconds)
@@ -191,8 +217,6 @@ class Loop:
 
     def call(self, name, **given):
         """The model calls one tool; what it got back."""
-        from harness.model import say, tool_use
-
         self.side.calls += 1
         use = f"call_{self.side.calls}"
         self.step(say(tool_use(use, name, **given)))

@@ -26,6 +26,7 @@ import time
 
 from . import archive as A
 from . import peer_store
+from .peer_crypt import NotGenuine
 from .text import fmt_ts, one_line
 from .tools import MAX_ITEM_NUMBER, ToolResult, safe_text
 from .world.clean import quote_web, strip_control_markers
@@ -35,6 +36,12 @@ TOOLS = (SEND, READ)
 UNSENT, TAKEN, UNREAD = "peer_unsent", "peer_taken", "peer_unread"
 OFFERED = "peer_offered"  # the connection whose tools the model has now, for the page
 LOOK_SECONDS = 5.0
+
+# What can go wrong with the connection's own store, its keys or the encryption library. None of it may
+# stop or slow a run.
+TROUBLE = (
+    OSError, sqlite3.Error, peer_store.StoreProblem, NotGenuine, ImportError, ValueError, LookupError
+)
 
 DESCRIPTION = """# Another AI
 There is an AI in another harness. link_send sends a text to it.
@@ -111,7 +118,7 @@ def attach(h) -> None:
     try:
         with peer_store.opened() as db:
             rows = [] if db is None else peer_store.of_run(db, h.s.data_dir.parent, _begun(h))
-    except (OSError, sqlite3.Error, peer_store.StoreProblem) as e:
+    except TROUBLE as e:
         h._log(f"the connections to other AIs could not be read: {e}")
         return
     row = next((r for r in rows if r["state"] == peer_store.OPEN), None)
@@ -159,6 +166,7 @@ class Peer:
         self._due: float | None = None
         self._opened: list[int] = []
         self._told_error = ""
+        self._of_this_archive = row["begun"] is not None
         toolbox = h.toolbox
         for definition, run in zip(definitions(), (self._send, self._read), strict=True):
             toolbox.register(definition, run)
@@ -183,7 +191,7 @@ class Peer:
     def untold(self) -> bool:
         try:
             return bool(self.links.events(self.made))
-        except (OSError, sqlite3.Error, peer_store.StoreProblem):
+        except TROUBLE:
             return True
 
     def withdraw(self) -> None:
@@ -220,6 +228,10 @@ class Peer:
     def settle(self) -> None:
         """Outside every transaction: what the last steps left to be noted in peer.db."""
         try:
+            if not self._of_this_archive and (mark := _begun(self.h)):
+                # Made before the run had begun: from its first step on it is this archive's.
+                self.links.of_run(self.s.data_dir.parent, mark)
+                self._of_this_archive = True
             if self._opened:
                 with self.store.tx():
                     left = [i for i in self.store.get(UNREAD, []) if i not in self._opened]
@@ -231,7 +243,7 @@ class Peer:
                 self.store.set(TAKEN, None)
             for one in self.store.get(UNSENT) or []:
                 self._hand_over(one)
-        except (OSError, sqlite3.Error, peer_store.StoreProblem) as e:
+        except TROUBLE as e:
             self._trouble(e)
 
     def _hand_over(self, one: dict) -> str:
@@ -270,7 +282,7 @@ class Peer:
             if found:
                 self._news.set()
             return found
-        except (OSError, sqlite3.Error, peer_store.StoreProblem) as e:
+        except TROUBLE as e:
             self._trouble(e)
             return False
 
@@ -317,7 +329,7 @@ class Peer:
             if events:
                 self.links.told(self.made, events[-1]["n"])
             self._take(ctx)
-        except (OSError, sqlite3.Error, peer_store.StoreProblem) as e:
+        except TROUBLE as e:
             self._trouble(e)
         lines = list(said)
         waiting = len([i for i in self.store.get(UNREAD, []) if i not in self._opened])
@@ -341,7 +353,7 @@ class Peer:
         except NotSent as no:
             at = fmt_ts(no.at, self.s.shown_timezone) if no.at is not None else ""
             return ToolResult(NOT_SENT[no.why].format(at=at), is_error=True)
-        except (OSError, sqlite3.Error, peer_store.StoreProblem) as e:
+        except TROUBLE as e:
             self._trouble(e)
             return ToolResult(FAILED, is_error=True)
         one = {"to": self.made, "mid": secrets.token_hex(16)}
@@ -355,7 +367,7 @@ class Peer:
         try:
             if why := self._hand_over(one):
                 return ToolResult(NOT_SENT[why].format(at=""), is_error=True)
-        except (OSError, sqlite3.Error, peer_store.StoreProblem) as e:
+        except TROUBLE as e:
             self._trouble(e)  # the mark stands, and the next step hands it over
         return ToolResult(SENT)
 
@@ -376,7 +388,7 @@ class Peer:
             row = self.links.row(self.made)
             if row is not None and row["name"].lower() != "other ai":
                 name = f', called "{one_line(row["name"])}" here'
-        except (OSError, sqlite3.Error, peer_store.StoreProblem) as e:
+        except TROUBLE as e:
             self._trouble(e)
         if type(said) is float and abs(item.ts - said) >= LATE_SECONDS:
             said = f", written {fmt_ts(said, zone)} by the clock there"
