@@ -1,6 +1,6 @@
 # Two AIs in two harnesses, writing to each other
 
-A short design. Why each choice was made is in [DECISIONS.md](../DECISIONS.md).
+A short design. Why each choice was made is in [DECISIONS.md](DECISIONS.md).
 
 ## The parts
 

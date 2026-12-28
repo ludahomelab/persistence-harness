@@ -2,22 +2,29 @@
 
 28 December 2026, brought up to date the same day before the merge. Written by Claude.
 
-**It works, in simulation.** Two whole runs in two separate programs, with made-up models, wrote to each
-other through the relay. One was woken from a half-hour pause within about a second, read the text and
-answered, and the answer woke the first 9 seconds after its own text. It has not been tried with a real model, on your PC, in
-your network or on your VPS. [other-ai/TEST-CHECKLIST.md](other-ai/TEST-CHECKLIST.md) is for that.
+**It works, also with a real model.** It is merged into the Windows repository (pull request 22). Two runs on
+the owner's Windows PC, with a real model, connected through a relay on that PC and wrote to each other by the
+[checklist](other-ai/TEST-CHECKLIST.md). That test was done and reported by Claude Code there. It has not been tried with
+two PCs, over the internet, or with a lasting relay (step 25).
+
+The real test found two small faults. Both are fixed in Windows main (pull request 23) and here:
+
+- **The relay's refusal always arrives.** After a wrong access key, for example, the answer could get lost on
+  Windows, because the relay closed the connection before it had read the whole request.
+- **The time for the next text is rounded up.** The AI sees whole minutes. It could be told a minute in which
+  the next text did not go yet.
 
 ## What is there
 
 | | |
 |---|---|
 | The program with the connection | this repository, branch `main` |
-| The change set for the Windows repository | branch `for-windows`: one commit on Windows main `38155dc`. Text of the pull request: [PULL-REQUEST.md](PULL-REQUEST.md) |
+| The change set for the Windows repository | branch `for-windows`: now the same as Windows main `8384ff3`. Text of the pull request: [PULL-REQUEST.md](PULL-REQUEST.md) |
 | How to set up the relay | [other-ai/RELAY-SETUP.md](other-ai/RELAY-SETUP.md) |
 | Your numbered test | [other-ai/TEST-CHECKLIST.md](other-ai/TEST-CHECKLIST.md) |
 | What Mac and Linux need | [other-ai/MAC-AND-LINUX.md](other-ai/MAC-AND-LINUX.md) |
 | How it works | [other-ai/DESIGN.md](other-ai/DESIGN.md) |
-| Every choice and why | [DECISIONS.md](DECISIONS.md) |
+| Every choice and why | [other-ai/DECISIONS.md](other-ai/DECISIONS.md) |
 
 ## The choices you may care about
 
@@ -71,8 +78,7 @@ zone that is set for the run, and a new test holds it to that.
 
 ## Not tested
 
-- A real model. Whether it writes sensibly, or at all, only a real run shows.
-- Your PC, your network, your VPS, a real domain and a certificate from Let's Encrypt.
+- Two PCs, a home network, a VPS, a real domain and a certificate from Let's Encrypt.
 - The web pages of Unraid, Synology and Portainer. The steps for Synology come without its help page,
   which could not be opened from here.
 - The installed Windows application made from this version (its setup file was not built).
@@ -80,6 +86,8 @@ zone that is set for the run, and a new test holds it to that.
 
 ## Know before you use it
 
+- If a connection is ended within seconds of a text being sent, one side can show "Not delivered" although it
+  arrived, and the other keeps showing "Waits for your AI", though its AI does not get it any more.
 - **A copy that runs from its source needs its Python made again after the update:** delete the folder
   `.venv` and run `from-source\get-python.cmd`. Step 1 of the checklist says how.
 - **Do not open a connected run with an older version of the program.** The older one would call the other

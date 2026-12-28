@@ -1,8 +1,7 @@
 # The pull request for the Windows repository
 
-The change set is the branch `for-windows` of this repository: one commit on top of Windows main
-`38155dc`. The branch `ready-to-merge` marks the commit that is ready. It holds all of this repository's
-main except this page and the report, with `DECISIONS.md` in `docs/other-ai`.
+Merged on 28 December 2026 as pull request 22, from the commit that the branch `ready-to-merge` still marks.
+Two fixes from the real test followed as pull request 23. This page is kept as the record.
 
 **Title:** Let the AI of a run write to an AI in another harness
 
