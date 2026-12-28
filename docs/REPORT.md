@@ -45,17 +45,16 @@ got the keys from one PC while the connection still existed, they could read it.
 
 | What | Where | Result |
 |---|---|---|
-| The program's own tests and the new ones, 312 | a Windows machine of GitHub, with the program's own Python and the locked packages, and Windows' real key storage | all passed |
-| The 132 new tests | GitHub's Windows, Mac and Linux machines | all passed |
+| The program's own tests and the new ones, 315, on the change set `for-windows` | a Windows machine of GitHub, with the program's own Python and the locked packages, and Windows' real key storage | all passed |
+| The 135 new tests | GitHub's Windows, Mac and Linux machines | all passed |
 | The new tests after merging into the Linux version, and most of them after merging into the Mac port | here, on Linux | all passed |
 | The program's own tests | here, on Linux | the same 13 fail as before the change, because they need Windows |
 | A run without a connection, against the version before | here | the same to the last byte |
 | The page, with two made-up owners | a real browser here (Chromium), also at phone size and dark | all controls worked |
 | The relay's container: home file, pasted file, Unraid's fields, VPS file with Caddy and a certificate of its own | Docker here, on Linux | worked |
 
-One new test is left out on each system, because it is for the other one. Three more tests were added
-after the last numbers above; [the runs on GitHub](https://github.com/ludahomelab/persistence-harness-link/actions)
-show the newest ones.
+One new test is left out on each system, because it is for the other one.
+The runs can be seen [on GitHub](https://github.com/ludahomelab/persistence-harness-link/actions).
 
 The new tests cover: the other side or the relay off, restarts between any two steps, copies, replays and
 changed messages, wrong clocks, two AIs that always answer, a relay that lies or sends junk, a harness that
