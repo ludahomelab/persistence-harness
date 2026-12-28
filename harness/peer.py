@@ -33,6 +33,7 @@ from .world.clean import quote_web, strip_control_markers
 SEND, READ = "link_send", "link_read"
 TOOLS = (SEND, READ)
 UNSENT, TAKEN, UNREAD = "peer_unsent", "peer_taken", "peer_unread"
+OFFERED = "peer_offered"  # the connection whose tools the model has now, for the page
 LOOK_SECONDS = 5.0
 
 DESCRIPTION = """# Another AI
@@ -121,6 +122,9 @@ def attach(h) -> None:
         h.peer = peer = None
     if peer is None and row is not None:
         h.peer = Peer(h, row)
+    now = h.peer.made if h.peer is not None else None
+    if h.store.get(OFFERED) != now:
+        h.store.set(OFFERED, now)
 
 
 def opening(h) -> None:

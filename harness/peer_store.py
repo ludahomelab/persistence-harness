@@ -85,7 +85,12 @@ def begun(db) -> str | None:
     """A mark of the archive in this run's folder, the same for as long as it is that one. None:
     nothing is in it yet."""
     row = db.execute("SELECT id, ts FROM items ORDER BY id LIMIT 1").fetchone()
-    return hashlib.sha256(f"{row[0]}\0{row[1]!r}".encode()).hexdigest()[:32] if row else None
+    return mark_of(row[0], row[1]) if row else None
+
+
+def mark_of(item: int, ts: float) -> str:
+    """From the first item of an archive."""
+    return hashlib.sha256(f"{item}\0{ts!r}".encode()).hexdigest()[:32]
 
 
 def pack(said: dict) -> bytes:
