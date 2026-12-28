@@ -131,7 +131,7 @@ The access key only lets someone make new connections on your relay. It opens no
 | "What answers at this address is not the relay" | Another program answers there. Check the port or the name. |
 | "The relay did not take the access key" | Copy the key from the log or from `access-key.txt` again. |
 | "The relay asks to wait a minute" | Too many wrong keys. It passes by itself. |
-| "The relay does not know this connection any more" | Its data was deleted. End the connection on both pages and make a new one. |
+| "The relay does not know this connection any more" | Its data was deleted, or neither harness came to it for 90 days. End the connection on both pages and make a new one. |
 | No certificate on the VPS | The name does not point at the VPS yet, or port 80 or 443 is closed. The log of the container caddy says which. |
 
 Moving the relay: stop it, take its data along (the folder on Unraid, the volume `relay-data` elsewhere),

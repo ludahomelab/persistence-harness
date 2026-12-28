@@ -147,6 +147,21 @@ class TheYesOfBoth(unittest.TestCase):
         self.one.work(), self.two.work()
         self.assertEqual(self.two.take(), "again")
 
+    def test_two_runs_of_one_pc(self):
+        """Both keep their sides in the same store."""
+        self.two.home = self.one.home
+        self.two.links = Links(self.one.home, clock=self.two.clock)
+        text = self.invited()
+        with self.assertRaises(Refused):
+            self.one.links.accept(self.one.run, None, text)
+        self.two.links.accept(self.two.run, None, text)
+        self.one.work()
+        self.one.links.approve(self.one.row["id"], self.two.row["code"])
+        self.one.work(), self.two.work()
+        self.one.say("to the other run")
+        self.one.work(), self.two.work()
+        self.assertEqual((self.one.take(), self.two.take()), (None, "to the other run"))
+
     def test_more_than_one_when_that_is_allowed(self):
         """The store, the relay and the rules take any number; the program allows one for now."""
         three = Side(self, "three")

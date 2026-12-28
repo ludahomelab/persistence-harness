@@ -135,6 +135,19 @@ class InTheArchive(Case):
         self.assertEqual(sent["source"], "self")
         self.assertEqual(wake.describe_source(self.A.h.archive.get(sent["id"])), "you sent this to another AI")
 
+    def test_nothing_of_the_relay_is_in_a_run(self):
+        """Neither its address nor a key: the model can read its archive, and backups hold it."""
+        from made_up_peers import ACCESS
+        from harness import peer_store
+        for side, loop in ((self.a, self.A), (self.b, self.B)):
+            loop.h.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            keys = peer_store.unpack(side.row["keys"])
+            for file in side.run.rglob("*"):
+                if file.is_file():
+                    kept = file.read_bytes()
+                    for secret in (self.relay.url, f":{self.relay.port}", ACCESS, side.row["room"], *keys.values()):
+                        self.assertNotIn(secret.encode(), kept, file.name)
+
     def test_it_is_no_mail(self):
         self.assertEqual(mailbox.unread(self.B.h.store), [])
         self.assertEqual(self.B.h.store.get("mail_seen", []), [])

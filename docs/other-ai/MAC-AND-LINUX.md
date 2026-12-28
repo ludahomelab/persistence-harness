@@ -38,4 +38,5 @@ come up when Linux later merges from Windows.
   the run's data. The folder of the connection is made so that only the owner's account can open it.
 - The page there still says "Windows keeps it for your account on this PC." Change it with the others.
 - The harness must be allowed to reach the relay if the Mac's own firewall asks.
-- To be tried there: all of it. The tests ran on Linux only, and on GitHub's Mac if the report says so.
+- The tests of the connection passed on one of GitHub's Macs, with this repository's code and not with the
+  port's own additions. To be tried on a real Mac: the installed port, its sandbox, and the page.

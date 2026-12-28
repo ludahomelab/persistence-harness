@@ -3,7 +3,9 @@ crash, a dead relay, a broken store, an old checkpoint or a copied run folder ne
 nor stops anything. The model's replies are written here; there is no machine behind the run."""
 import shutil
 import sqlite3
+import subprocess
 import sys
+import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
@@ -313,6 +315,17 @@ class AnOldCheckpoint(Two):
         N.next_context()
         self.assertNotIn("link_send", N.tools)
         self.assertIsNone(self.a.row)
+
+
+class InRealTime(unittest.TestCase):
+    """The loop's own `run` with its courier's own thread and the real clock, as the program runs it."""
+
+    def test_a_text_wakes_a_paused_run(self):
+        """Not with made-up time: how long it takes is measured."""
+        program = Path(__file__).with_name("made_up_talk.py")
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as place:
+            done = subprocess.run([sys.executable, "-B", str(program), place], capture_output=True, text=True, timeout=100)
+        self.assertEqual(done.returncode, 0, done.stdout[-2000:] + done.stderr[-2000:])
 
 
 if __name__ == "__main__":
