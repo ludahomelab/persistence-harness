@@ -1,5 +1,5 @@
 # The relay at home, reached over http by private number (http://192.168.1.20:8787).
-# Put relay.py in the same folder. Each part and every setting: docs/RELAY-SETUP.md.
+# Put relay.py in the same folder. Each part and every setting: docs/other-ai/RELAY-SETUP.md.
 name: harness-relay
 
 services:

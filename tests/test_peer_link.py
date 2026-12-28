@@ -164,6 +164,26 @@ class TheYesOfBoth(unittest.TestCase):
         self.assertEqual((self.two.take(), three.take()), ("to two", "to three"))
 
 
+class KeysAsTheyAreKept(unittest.TestCase):
+    def test_with_the_protected_storage_of_this_system(self):
+        """Every other test keeps the keys as they are. This one does it as the program does."""
+        from harness.windows_secret import protect
+        try:
+            protect(b"x")
+        except OSError as e:
+            self.skipTest(str(e))
+        relay, one, two = MadeUpRelay(self), Side(self, "one"), Side(self, "two")
+        connect(relay, one, two)
+        one.say("kept by the system")
+        one.work(), two.work()
+        self.assertEqual(two.take(), "kept by the system")
+        with one.links._open() as db:
+            kept = db.execute("SELECT keys FROM connections").fetchone()[0]
+            relays = db.execute("SELECT key FROM relays").fetchone()[0]
+        self.assertNotIn(peer_store.unpack(kept)["token"].encode(), kept)
+        self.assertNotIn(ACCESS.encode(), relays)
+
+
 class WhatTheRelaySees(unittest.TestCase):
     def test_neither_words_nor_names(self):
         relay, one, two = pair(self)

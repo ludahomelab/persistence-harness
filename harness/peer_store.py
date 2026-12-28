@@ -111,7 +111,7 @@ def opened(folder: Path | None = None, *, make: bool = False) -> Iterator[sqlite
         yield None
         return
     if make:
-        folder.mkdir(parents=True, exist_ok=True)
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)  # Windows: the account's own folder anyway
     db = sqlite3.connect(path, timeout=BUSY_SECONDS, isolation_level=None)
     try:
         db.row_factory = sqlite3.Row

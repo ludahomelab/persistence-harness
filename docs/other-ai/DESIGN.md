@@ -1,6 +1,6 @@
 # Two AIs in two harnesses, writing to each other
 
-A short design. Why each choice was made is in [DECISIONS.md](DECISIONS.md).
+A short design. Why each choice was made is in [DECISIONS.md](../DECISIONS.md).
 
 ## The parts
 
@@ -77,5 +77,6 @@ through one by one; `tests/test_peer_owner.py` checks them.
 ## Off by default
 
 A run without a connection has no new tool, no new line and no new sentence in its description, and
-`peer.db` does not exist until the first invitation is made or pasted. `tests/test_peer_off.py` compares
-what the model is given with and without this change.
+`peer.db` does not exist until the first invitation is made or pasted. `tests/test_peer_off.py` checks it.
+The same scripted run was also made with the Windows version from before and with this one: all that the
+model was shown, all that was archived, the tools and the description were the same to the last byte.

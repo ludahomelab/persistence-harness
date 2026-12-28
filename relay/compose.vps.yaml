@@ -1,6 +1,6 @@
 # The relay on a VPS, reached over https by name (https://relay.example.com). Caddy gets the
 # certificate and renews it. RELAY_DOMAIN is the name, which must point at this VPS, and the VPS
-# must let in ports 80 and 443. Put relay.py in the same folder. Details: docs/RELAY-SETUP.md.
+# must let in ports 80 and 443. Put relay.py in the same folder. Details: docs/other-ai/RELAY-SETUP.md.
 name: harness-relay
 
 services:

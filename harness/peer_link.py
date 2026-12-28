@@ -61,6 +61,11 @@ _NOT_NAMES = re.compile(
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]")
 _ID = re.compile(r"[0-9a-f]{32}")
 
+NO_ADDRESS = (
+    "Give the whole address of the relay: with https for one on the internet, such as"
+    " https://relay.example.com, or with http and a number in your own network, such as"
+    " http://192.168.1.20:8787."
+)
 STATE_CHANGED = "The connection changed meanwhile. Look at it again."
 
 
@@ -159,8 +164,8 @@ class Links:
         name = checked_name(name)
         try:
             url = address(url)
-        except ConnectionProblem as e:
-            raise Refused(str(e)) from None
+        except ConnectionProblem:
+            raise Refused(NO_ADDRESS) from None
         with self._open(make=True) as db:
             self._may_begin(db, run, mark)
             if not key:

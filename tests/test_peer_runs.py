@@ -3,7 +3,9 @@ crash, a dead relay, a broken store, an old checkpoint or a copied run folder ne
 nor stops anything. The model's replies are written here; there is no machine behind the run."""
 import shutil
 import sqlite3
+import sys
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest import mock
 
@@ -209,6 +211,13 @@ class NothingStopsARun(Two):
         held.execute("ROLLBACK")
         self.assertIn("[sent;", self.A.call("link_send", text="y"))
 
+    @unittest.skipIf(sys.platform == "win32", "Windows keeps it in the account's own folder")
+    def test_nobody_else_can_look_into_the_store(self):
+        """On a Mac the model's commands run as another user of the same computer."""
+        kept = folder(self) / "storage" / "peer"
+        with peer_store.opened(kept, make=True):
+            self.assertEqual(kept.stat().st_mode & 0o077, 0)
+
     def test_without_the_encryption_library(self):
         """The page says so; a run that has a connection goes on, and nothing can be sent."""
         with mock.patch.dict("sys.modules", {"nacl": None, "nacl.public": None, "nacl.signing": None, "nacl.bindings": None, "nacl.exceptions": None}):
@@ -223,7 +232,7 @@ class AnOldCheckpoint(Two):
     def kept(self, side):
         """data/life.db as a checkpoint keeps it."""
         to = folder(self) / "life.db"
-        with sqlite3.connect(side.run / "data" / "life.db") as db, sqlite3.connect(to) as out:
+        with closing(sqlite3.connect(side.run / "data" / "life.db")) as db, closing(sqlite3.connect(to)) as out:
             db.backup(out)
         return to
 

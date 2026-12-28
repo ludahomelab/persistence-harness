@@ -75,3 +75,20 @@ Each one: what was chosen, and why. The rules it had to keep are the owner's.
 
 21. **Settings of the connection are not in `life.toml`.** Runs have locked settings, and a locked run
     must stay as it was made. The connection is the PC's, not the run's.
+
+22. **No image of our own.** The relay's container is the official Python image with one file in it. So
+    nothing has to be published or built, Unraid's own check for updates covers all of it, and it works
+    from a web page. Two Compose files also exist as one text to paste, made by `relay/paste.py` from the
+    same `relay.py`, because Synology's Compose is too old for that and Portainer's page has no second file.
+
+23. **Wrong access keys are slowed down, wrong invitations are not.** The access key may be one that a
+    person chose. An invitation's token is random and long. Slowing it down as well would have let any
+    stranger keep a right invitation out.
+
+24. **Nothing guards an older program.** A version from before this one that opens a run with texts from
+    another AI does not know their label, and its archive tool calls them "you wrote". An old program
+    cannot be changed from here, so the way back is a checkpoint from before the connection.
+
+25. **When the texts are there but the run is not.** While a run is stopped, the page of the program
+    fetches and confirms them, so nothing gets too old at the relay. The AI gets them when it runs again.
+    An emergency stop holds this too.
