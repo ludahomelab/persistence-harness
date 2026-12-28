@@ -16,6 +16,7 @@ from made_up_peers import Loop, Side, folder, pair
 from harness import archive as A
 from harness import peer, peer_link, peer_store
 from harness.model import say, text
+from harness.text import fmt_ts
 
 
 class Two(unittest.TestCase):
@@ -69,9 +70,25 @@ class WhatTheModelHas(Two):
 
     def test_the_limits_are_said_when_they_are_met(self):
         self.A.call("link_send", text="one")
+        (first,) = self.a.links.conversation(self.a.row["id"])
         no = self.A.call("link_send", text="two")
-        self.assertRegex(no, r"\[not sent: the limit .*2027-01-15 08:\d\d")
+        at = fmt_ts(first["made"] + self.a.row["gap"], self.A.s.shown_timezone)
+        self.assertEqual(no, f"[not sent: the limit on how many can be sent is reached; the next can be sent at {at}]")
         self.assertEqual(len(self.A.items(A.PEER_OUT)), 1)
+
+    def test_each_side_is_told_the_time_of_its_own_zone(self):
+        """The same moment, in the zone that each run shows its model."""
+        for loop, zone in ((self.A, "America/New_York"), (self.B, "Asia/Kolkata")):
+            object.__setattr__(loop.s, "shown_timezone", zone)
+            self.assertIs(loop.h.peer.s, loop.s)
+        self.a.clock.now = self.b.clock.now = 1_800_000_000.0  # 2027-01-15 08:00 UTC
+        self.A.call("link_send", text="one")
+        self.assertIn("sent at 2027-01-15 03:01 UTC-5]", self.A.call("link_send", text="two"))
+        self.b.clock.now += 3600
+        self.carry()
+        self.pause(self.B)
+        got = self.B.call("link_read").splitlines()[0]
+        self.assertIn("arrived 2027-01-15 14:30 UTC+5:30, written 2027-01-15 13:30 UTC+5:30 by the clock there", got)
 
     def test_calls_that_cannot_be(self):
         self.assertIn("at most 8,000", self.A.call("link_send", text="x" * 8001))

@@ -9,13 +9,24 @@ Nothing of this has been tried on your PC, your network or your VPS yet.
 
 1. **Get the version with this feature** onto the first PC, the usual way your Windows version is
    updated, after the pull request is merged.
-   *Expect:* the page opens as before, and "Run Management" has the tabs "Runs" and "Other AI".
+   **A copy that runs from its source needs its Python made again**, because `app/release/lock.txt` has three
+   new packages. Quit the program, update the folder, delete the folder `.venv` in it (only that one, your
+   runs are elsewhere), and double-click `from-source\get-python.cmd`. With `.venv` still there it only says
+   "Already there" and changes nothing. Then open the program with `open.cmd`.
+   *Expect:* the page opens as before, and "Run Management" has the tabs "Runs" and "Other AI". If "Other AI"
+   says that this copy has no encryption library, `.venv` is still the old one.
 2. **Look at your live run without connecting it.** Start it and let it work for a while.
    *Expect:* everything as before. Under "Other AI" it only offers to invite or to join.
 3. **Do the test with two new runs, not with your live one.** Make one run called `test one`. Make the
    second, `test two`, on another PC with this version. No second PC yet? Make it on the same PC: the
    steps are the same, but only one of the two runs can work at a time, so you switch between them.
    *Expect:* two runs that start and answer you.
+
+**With both runs on one PC,** only one works at a time. "Within seconds" then means: within seconds of
+starting the run that is to get something. In 12 and 13, let `test one` send, stop it, and start `test two`:
+it is told of the text with its first time line, so there is no pause to end early. In 15, change over a
+few times instead of waiting an hour. For 20, quit the program after `test one` has sent, and open it again.
+A relay that runs on the same PC has the address `http://127.0.0.1:8787`.
 
 ## The relay
 

@@ -53,7 +53,8 @@ def missing() -> str:
     except ImportError:
         return (
             "This copy of the program has no encryption library (PyNaCl), so it cannot be connected"
-            " to another AI. Update the program."
+            " to another AI. Update the program. If it runs from its source, close it, delete the"
+            " folder .venv in it and run from-source\\get-python.cmd again."
         )
     return ""
 

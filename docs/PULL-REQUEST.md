@@ -31,7 +31,12 @@ rules are untouched.
   conversation, limits, pause, disconnect.
 - New packages: PyNaCl 1.6.2, cffi 2.1.1, pycparser 3.12, with their licences and locked files.
 
-**Tests:** 7 new test files. See `docs/other-ai` for the design, the decisions, the relay's setup guide, what Mac
+**After updating a copy that runs from its source:** `app/release/lock.txt` has three new packages. Quit the
+program, delete the folder `.venv`, and run `from-source\get-python.cmd` again. An existing `.venv` is never
+changed by it. Without this everything else works as before, and "Other AI" says that the encryption
+library is missing.
+
+**Tests:** 7 new test files, which pass in any time zone. See `docs/other-ai` for the design, the decisions, the relay's setup guide, what Mac
 and Linux need, and the checklist for a real test.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

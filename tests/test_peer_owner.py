@@ -14,6 +14,7 @@ from harness import archive as A
 from harness import mailbox, wake
 from harness.details import exports, timeline, training
 from harness.model import say, text
+from harness.text import shown_day
 from ui.life import Life
 from ui.statistics import Sums
 
@@ -99,7 +100,7 @@ class WhatTheModelSees(Case):
         one = self.B.call("archive_read", item=self.item["id"])
         self.assertIn("a text from another AI, in another harness", one.splitlines()[0])
         self.assertGreater(self.quoted(one), 5)
-        day = self.B.call("archive_read", date="2027-01-15")
+        day = self.B.call("archive_read", date=shown_day(self.item["ts"], self.B.s.shown_timezone))
         self.assertGreater(self.quoted(day), 5)
         hits = self.B.call("archive_search", query=f"{WORD} owner writing")
         self.assertIn("a text from another AI, in another harness", hits)
