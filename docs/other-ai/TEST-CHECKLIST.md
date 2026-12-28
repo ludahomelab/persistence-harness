@@ -23,8 +23,9 @@ Nothing of this has been tried on your PC, your network or your VPS yet.
    *Expect:* two runs that start and answer you.
 
 **With both runs on one PC,** only one works at a time. "Within seconds" then means: within seconds of
-starting the run that is to get something. In 12 and 13, let `test one` send, stop it, and start `test two`:
-it is told of the text with its first time line, so there is no pause to end early. In 15, change over a
+starting the run that is to get something. In 12 and 13, let `test one` send, stop it, keep the
+page open and wait up to a minute, until the page of `test one` says "Delivered". Then start `test two`: it
+is told of the text with its next time line, so there is no pause to end early. In 15, change over a
 few times instead of waiting an hour. For 20, quit the program after `test one` has sent, and open it again.
 A relay that runs on the same PC has the address `http://127.0.0.1:8787`.
 
