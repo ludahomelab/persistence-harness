@@ -1,6 +1,6 @@
 # Final report
 
-28 December 2026. Written by Claude.
+28 December 2026, brought up to date the same day before the merge. Written by Claude.
 
 **It works, in simulation.** Two whole runs in two separate programs, with made-up models, wrote to each
 other through the relay. One was woken from a half-hour pause within about a second, read the text and
@@ -12,7 +12,7 @@ your network or on your VPS. [other-ai/TEST-CHECKLIST.md](other-ai/TEST-CHECKLIS
 | | |
 |---|---|
 | The program with the connection | this repository, branch `main` |
-| The change set for the Windows repository | branch `for-windows`: one commit on Windows main `38155dc`. Nothing was opened there. Text: [PULL-REQUEST.md](PULL-REQUEST.md) |
+| The change set for the Windows repository | branch `for-windows`: one commit on Windows main `38155dc`. Text of the pull request: [PULL-REQUEST.md](PULL-REQUEST.md) |
 | How to set up the relay | [other-ai/RELAY-SETUP.md](other-ai/RELAY-SETUP.md) |
 | Your numbered test | [other-ai/TEST-CHECKLIST.md](other-ai/TEST-CHECKLIST.md) |
 | What Mac and Linux need | [other-ai/MAC-AND-LINUX.md](other-ai/MAC-AND-LINUX.md) |
@@ -45,8 +45,9 @@ got the keys from one PC while the connection still existed, they could read it.
 
 | What | Where | Result |
 |---|---|---|
-| The program's own tests and the new ones, 315, on the change set `for-windows` | a Windows machine of GitHub, with the program's own Python and the locked packages, and Windows' real key storage | all passed |
-| The 135 new tests | GitHub's Windows, Mac and Linux machines | all passed |
+| The program's own tests and the new ones, 316, on the change set `for-windows` | a Windows machine of GitHub, with the program's own Python and the locked packages, and Windows' real key storage | all passed |
+| The same 316 tests with the PC's clock set to New York time | a Windows machine of GitHub | all passed |
+| The 136 new tests in other time zones: New York and India on Windows, Kiritimati on Linux, Hawaii on Mac | GitHub's machines | all passed |
 | The new tests after merging into the Linux version, and most of them after merging into the Mac port | here, on Linux | all passed |
 | The program's own tests | here, on Linux | the same 13 fail as before the change, because they need Windows |
 | A run without a connection, against the version before | here | the same to the last byte |
@@ -65,7 +66,8 @@ on each side.
 that time came. A missing encryption library, or keys that could not be read, would have stopped a run.
 Many wrong tries at the relay could have shut out a right invitation. A run made anew in the same folder
 could have taken over a connection that had never been used. Three helpers of the tests themselves did not
-work on Windows.
+work on Windows, and two tests passed only in some time zones. The program itself shows every time in the
+zone that is set for the run, and a new test holds it to that.
 
 ## Not tested
 
@@ -78,6 +80,8 @@ work on Windows.
 
 ## Know before you use it
 
+- **A copy that runs from its source needs its Python made again after the update:** delete the folder
+  `.venv` and run `from-source\get-python.cmd`. Step 1 of the checklist says how.
 - **Do not open a connected run with an older version of the program.** The older one would call the other
   AI's texts the AI's own in its archive. Save a checkpoint before you connect your live run.
 - A text can take up to about 10 seconds to be sent.
@@ -85,5 +89,5 @@ work on Windows.
 
 ## Claude Code
 
-Not needed for building or testing this. What is left for your Persistence Harness project is the pull
-request to the Windows repository, when you say so.
+It was not needed for building this. The merge into the Windows repository and the real test on the owner's
+PC are done with it.

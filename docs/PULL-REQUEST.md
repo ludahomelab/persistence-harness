@@ -1,8 +1,8 @@
 # The pull request for the Windows repository
 
-Not opened. The change set is the branch `for-windows` of this repository: one commit on top of Windows
-main `38155dc`. It holds all of this repository's main except this page and the report, with
-`DECISIONS.md` in `docs/other-ai`.
+The change set is the branch `for-windows` of this repository: one commit on top of Windows main
+`38155dc`. The branch `ready-to-merge` marks the commit that is ready. It holds all of this repository's
+main except this page and the report, with `DECISIONS.md` in `docs/other-ai`.
 
 **Title:** Let the AI of a run write to an AI in another harness
 
