@@ -82,8 +82,9 @@ REPO
 curl -fsSL https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg -o /usr/share/keyrings/proxmox-archive-keyring.gpg
 echo "$1  /usr/share/keyrings/proxmox-archive-keyring.gpg" | sha256sum -c
 apt-get update -q
-apt-get -yq full-upgrade >/dev/null
-apt-get -yq install proxmox-default-kernel >/dev/null
+apt() { apt-get -yq -o Dpkg::Options::=--force-confold "$@" >/root/apt.log 2>&1 || { tail -n 40 /root/apt.log; exit 1; }; }
+apt full-upgrade
+apt install proxmox-default-kernel
 END
   again
   there bash -s <<'END'
@@ -91,7 +92,8 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 uname -r
 echo "postfix postfix/main_mailer_type select Local only" | debconf-set-selections
-apt-get -yq install proxmox-ve postfix open-iscsi chrony dnsmasq iptables lvm2 python3 >/dev/null
+apt() { apt-get -yq -o Dpkg::Options::=--force-confold "$@" >/root/apt.log 2>&1 || { tail -n 40 /root/apt.log; exit 1; }; }
+apt install proxmox-ve postfix open-iscsi chrony dnsmasq iptables lvm2 python3
 rm -f /etc/apt/sources.list.d/pve-enterprise.sources /etc/apt/sources.list.d/ceph.sources
 # A home network of its own: a bridge, with a router that gives out addresses.
 cat >/etc/network/interfaces <<NET

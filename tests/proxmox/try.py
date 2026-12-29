@@ -32,8 +32,8 @@ FROM = "http://10.10.10.1:8000/relay"
 STATE = Path("/root/state.json")
 # The two tools of community-scripts.org that owners run over all their containers, as they were on
 # 29 December 2026.
-THEIRS = "https://raw.githubusercontent.com/community-scripts/ProxmoxVE/29d7095"
-CORE = "https://raw.githubusercontent.com/community-scripts/core/63a7e92"
+THEIRS = "https://raw.githubusercontent.com/community-scripts/ProxmoxVE/29d7095466d1e60ae70dac0605e07a32135fb8a5"
+CORE = "https://raw.githubusercontent.com/community-scripts/core/63a7e92e29c9e7c3afee64c5adbd36592e438535"
 KEY = "/var/lib/harness-relay/access-key.txt"
 failed = []
 
