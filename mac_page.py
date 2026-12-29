@@ -14,7 +14,7 @@ app = SimpleNamespace(models=models.Models(data), data=data)
 common.answer, common.ROUTES = lambda *a: desktop.model_page(app, *a, None), models.ROUTES
 try:
     show()
-    print("Mac", platform.mac_ver()[0], platform.machine(), "|", js("return navigator.userAgent.split(' ').slice(-2).join(' ')"))
+    print("Mac", platform.mac_ver()[0], platform.machine(), "|", js("return navigator.userAgent"))
     first = html(); sent.clear()
     ok("the box has no hint to leave it empty", hint() == "D:\\Models")
     click(BUTTON); time.sleep(2)

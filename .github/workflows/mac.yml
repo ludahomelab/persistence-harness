@@ -3,7 +3,7 @@ name: Try the folder window on a Mac
 on:
   push:
     branches: [claude/try-folder-window]
-    paths: [.github/workflows/mac.yml, mac_page.py, common.py]
+    paths: [.github/workflows/mac.yml, mac_page.py, common.py, web.swift]
 permissions:
   contents: read
 jobs:
@@ -12,6 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         on: [macos-26-intel, macos-15]
+        how: [webkit, browser]
+        exclude: [{on: macos-15, how: browser}]
     runs-on: ${{ matrix.on }}
     timeout-minutes: 12
     steps:
@@ -24,10 +26,12 @@ jobs:
       - uses: actions/setup-python@v7
         with: {python-version: "3.13"}
       - run: grep -v "onnxruntime\|fastembed" it/requirements.txt > "$RUNNER_TEMP/r.txt"; python -m pip install -q --no-deps -r "$RUNNER_TEMP/r.txt" psutil
-      - name: The page in Safari, of both
-        if: ${{ !cancelled() }}
+      - name: The page of both
         run: |
-          sudo safaridriver --enable; open -a Safari; sleep 20
+          if [ ${{ matrix.how }} = webkit ]; then
+            swiftc -swift-version 5 try/web.swift -o "$RUNNER_TEMP/web" -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker try/Info.plist
+            export WEB="$RUNNER_TEMP/web"
+          fi
           (cd original && python -B ../try/mac_page.py "$RUNNER_TEMP/original.json")
           (cd it && python -B ../try/mac_page.py "$RUNNER_TEMP/it.json")
           cmp "$RUNNER_TEMP/original.json" "$RUNNER_TEMP/it.json" && echo "RESULT 0: the page is the same in both"
