@@ -283,6 +283,7 @@ def first():
         code, said = install(var_net="10.10.99.50/24", var_gateway="10.10.99.1", var_ctid="190")
         check("no internet in the container", code == 1 and "internet" in said and "still there" in said, said)
         check("and it does not take long to say so", time.time() - began < 150, round(time.time() - began))
+        check("the template it downloaded is gone all the same", "debian-13" not in sh("pveam list local"))
         sh("pct stop 190 && pct destroy 190")
     STATE.write_text(json.dumps({"ct": ct, "key": key, "room": room, "stands": stands}))
 

@@ -47,6 +47,7 @@ finish() {
   local code=$?
   trap - EXIT
   [[ -z "$work" ]] || rm -rf -- "$work"
+  [[ -z "$fetched" ]] || pveam remove "$fetched" >/dev/null 2>&1 || say "The template $fetched is still there."
   if [[ $code -ne 0 && -n "$made" ]]; then
     echo
     if ! quiet && yes_no "It did not work" --yesno \
@@ -320,9 +321,6 @@ result() {
   local id="$made" key mac at
   # From here on the container is finished, and nothing may offer to remove it.
   made=""
-  if [[ -n "$fetched" ]]; then
-    pveam remove "$fetched" >/dev/null 2>&1 && good "The downloaded template was removed again" || true
-  fi
   key="$(pct exec "$id" -- cat /var/lib/harness-relay/access-key.txt </dev/null)"
   mac="$(pct config "$id" | sed -n 's/^net0:.*hwaddr=\([0-9A-Fa-f:]*\).*/\1/p')"
   at="http://$address:$relay_port"
