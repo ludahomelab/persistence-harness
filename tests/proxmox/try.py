@@ -407,7 +407,7 @@ def after():
     s = json.loads(STATE.read_text())
     with part("After the host was started again"):
         if not until(lambda: "10.10.10.1" in sh("ip -br a"), 120):
-            print(sh("ip -br a; systemctl --failed; systemctl status networking home-network --no-pager; journalctl -b -u networking --no-pager | tail -20", ok=False)[1])
+            print(sh("ip -br a; cat /etc/network/interfaces; ls /etc/network /etc/network/interfaces.d; systemctl --failed; systemctl status networking home-network --no-pager; journalctl -b -u networking --no-pager | tail -20", ok=False)[1])
             raise AssertionError("The network of the test machine itself is not there.")
         at = f"http://{address(s['ct'])}:8787"
         check("the container and the relay came up by themselves", alive(at))

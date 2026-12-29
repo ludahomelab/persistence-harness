@@ -132,6 +132,8 @@ server=10.0.2.3
 DNS
 ifreload -a || systemctl restart networking
 systemctl enable networking
+# Proxmox's own first draft, made while it was installed. It would take the place of the file above at the next start.
+rm -f /etc/network/interfaces.new
 systemctl enable --now home-network dnsmasq
 systemctl restart dnsmasq
 # The two storages of a usual installation: one for files, one (LVM-thin) for disks.
