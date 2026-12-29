@@ -303,7 +303,8 @@ network() {
     ! pct exec "$made" -- getent hosts deb.debian.org >/dev/null 2>&1 </dev/null || break
     sleep 1
   done
-  ((tries < 20)) || stop "The container has the address $address but does not reach the internet (names are not found)."
+  ((tries < 20)) || stop "The container has the address $address but does not reach the internet." \
+    "Names are not found. The name server it was given: $(pct exec "$made" -- sed -n 's/^nameserver *//p' /etc/resolv.conf </dev/null | xargs || true)"
   good "It has the address $address"
 }
 

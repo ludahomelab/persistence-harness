@@ -95,6 +95,10 @@ uname -r
 echo "postfix postfix/main_mailer_type select Local only" | debconf-set-selections
 apt() { apt-get -yq -o Dpkg::Options::=--force-confold "$@" >/root/apt.log 2>&1 || { tail -n 40 /root/apt.log; exit 1; }; }
 apt install proxmox-ve postfix open-iscsi chrony dnsmasq iptables lvm2 python3
+# Proxmox hands the host's name server to its containers; the one of this image answers only the host itself.
+systemctl disable -q --now systemd-resolved || true
+rm -f /etc/resolv.conf
+echo "nameserver 10.0.2.3" >/etc/resolv.conf
 rm -f /etc/apt/sources.list.d/pve-enterprise.sources /etc/apt/sources.list.d/ceph.sources
 # A home network of its own: a bridge, with a router that gives out addresses.
 cat >/etc/network/interfaces <<NET
