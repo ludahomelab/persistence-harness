@@ -83,6 +83,7 @@ curl -fsSL https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.
 echo "$1  /usr/share/keyrings/proxmox-archive-keyring.gpg" | sha256sum -c
 apt-get update -q
 apt() { apt-get -yq -o Dpkg::Options::=--force-confold "$@" >/root/apt.log 2>&1 || { tail -n 40 /root/apt.log; exit 1; }; }
+echo "grub-pc grub-pc/install_devices multiselect /dev/vda" | debconf-set-selections
 apt full-upgrade
 apt install proxmox-default-kernel
 END
