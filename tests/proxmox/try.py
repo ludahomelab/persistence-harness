@@ -159,6 +159,11 @@ def first():
         code, said = sh(f"umask 077; {ONE_LINE}", ok=False, env={"RELAY_FROM": FROM, "relay_yes": "1"})
         print(said)
         check("it ends well", code == 0, code)
+        if code:
+            print(sh("journalctl -u dnsmasq -n 15 --no-pager; cat /etc/resolv.conf; ip -br a; iptables -t nat -S; sysctl net.ipv4.ip_forward; "
+                     "pct exec 100 -- bash -c 'cat /etc/resolv.conf; ip r; ping -c1 -W2 10.10.10.1; ping -c1 -W2 10.0.2.3; "
+                     "getent hosts deb.debian.org; tail -30 /var/log/harness-relay-setup.log'", ok=False)[1])
+            sys.exit("Nothing to go on with.")
         ct = int(re.search(r"in container (\d+)", said)[1])
         config = sh(f"pct config {ct}")
         print(config)

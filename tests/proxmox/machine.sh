@@ -127,6 +127,8 @@ cat >/etc/dnsmasq.d/home.conf <<DNS
 interface=vmbr0
 bind-dynamic
 dhcp-range=10.10.10.100,10.10.10.200,1h
+no-resolv
+server=10.0.2.3
 DNS
 ifreload -a || systemctl restart networking
 systemctl enable --now home-network dnsmasq
