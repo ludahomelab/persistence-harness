@@ -1,14 +1,14 @@
 """The page of the branch in Edge, the program's own answers, and Windows' real dialog, worked by hand messages.
 Run in the checkout of the branch. The run's own page around it is left out (app.js)."""
-import ctypes, json, mimetypes, os, subprocess, sys, tempfile, threading, time, urllib.request
+import ctypes, os, sys, tempfile, time
 from ctypes import wintypes
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-sys.path.insert(0, os.getcwd())
+sys.path[:0] = [os.getcwd(), str(Path(__file__).resolve().parent)]
 from app import models
+import common
+from common import *
 
-STATIC = Path("ui/static")
 u = ctypes.WinDLL("user32", use_last_error=True)
 u.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_void_p, ctypes.c_void_p]
 u.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_void_p, ctypes.c_void_p]
@@ -25,16 +25,6 @@ def windows(of=None):
     return got
 def dialogs():
     return [w for w in windows() if text(w) == models.CHOOSE and cls(w) == "#32770" and u.IsWindowVisible(w)]
-def until(what, true, seconds=30):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if got := true(): return got
-        time.sleep(0.1)
-    raise SystemExit(f"FAILED: {what}")
-def ok(what, true=True):
-    if not true: raise SystemExit(f"FAILED: {what}")
-    print("ok:", what, flush=True)
-
 data, mine = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp()).resolve() / "Modèles 模型"
 import struct
 t = lambda x: struct.pack("<Q", len(x)) + x
@@ -44,62 +34,11 @@ typed = mine.with_name("typed"); typed.mkdir(); (typed / "another.gguf").write_b
 of = models.Models(data)
 asker = [None]
 
-class H(BaseHTTPRequestHandler):
-    def log_message(self, *_): pass
-    def say(self, status, body, kind="application/json"):
-        body = body if isinstance(body, bytes) else json.dumps(body).encode()
-        self.send_response(status); self.send_header("Content-Type", kind)
-        self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
-    def do_GET(self):
-        path = self.path.split("?")[0]
-        if path in models.ROUTES: return self.say(*of.answer("GET", path, None, asker[0]))
-        if path == "/":
-            page = (STATIC / "index.html").read_text("utf-8")
-            for gone in ("app.js", "reload.js", "phone.js"):
-                page = page.replace(f'<script src="/static/{gone}" defer></script>', "")
-            return self.say(200, page.encode(), "text/html; charset=utf-8")
-        file = STATIC / path.rpartition("/")[2]
-        if path.startswith("/static/") and file.is_file():
-            return self.say(200, file.read_bytes(), mimetypes.guess_type(file.name)[0] or "text/plain")
-        self.say(404, {"error": "not here"})
-    def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
-        if self.path in models.ROUTES: return self.say(*of.answer("POST", self.path, body, asker[0]))
-        self.say(404, {"error": "not here"})
-
-server = ThreadingHTTPServer(("127.0.0.1", 0), H); server.daemon_threads = True
-threading.Thread(target=server.serve_forever, daemon=True).start()
-port = 9515
-driver = subprocess.Popen([str(Path(os.environ["EDGEWEBDRIVER"]) / "msedgedriver.exe"), f"--port={port}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-def wd(method, path, body=None):
-    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method, data=None if body is None else json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r: return json.load(r)["value"]
-    except urllib.error.HTTPError as e: raise SystemExit(f"FAILED: {method} {path}: {e.read()[:1500]}")
-import urllib.error
-def up():
-    try: return wd("GET", "/status")["ready"]
-    except OSError: return False
-until("the driver", up)
-session = wd("POST", "/session", {"capabilities": {"alwaysMatch": {"browserName": "MicrosoftEdge", "ms:edgeOptions": {"args": ["--no-first-run", "--window-size=1200,900"]}}}})["sessionId"]
-S = f"/session/{session}"
-js = lambda code, *a: wd("POST", S + "/execute/sync", {"script": code, "args": list(a)})
-def find(css): return next(iter(wd("POST", S + "/element", {"using": "css selector", "value": css}).values()))
-click = lambda css: wd("POST", f"{S}/element/{find(css)}/click", {})
-keys = lambda css, t: wd("POST", f"{S}/element/{find(css)}/value", {"text": t})
-said = lambda: js("return document.getElementById('models-said').textContent")
-files = lambda: js("return document.getElementById('model-files').textContent")
-opened = lambda: js("return [...document.querySelectorAll('#model-folders .any-wrap')].map((n) => n.textContent)")
-off = lambda: js("return document.querySelector('#model-files-page form button').disabled")
-BUTTON = "#model-files-page form button"
+common.answer, common.ROUTES = lambda *a: of.answer(*a, asker[0]), models.ROUTES
 try:
-    wd("POST", S + "/url", {"url": f"http://127.0.0.1:{server.server_port}/"})
-    until("the page's scripts", lambda: js("return typeof showModelFiles") == "function")
-    js("for (let n = document.getElementById('panel'); n; n = n.parentElement) { n.hidden = false; n.removeAttribute('inert'); } showModelFiles();")
-    until("the page", lambda: "No model file" in files())
-    print("Edge", wd("GET", S)["browserVersion"] if False else js("return navigator.userAgent.split(' ').pop()"), "| Windows", sys.getwindowsversion()[:3])
-    ok("the box says it may stay empty", js("return document.getElementById('model-folder').placeholder") == "Folder path, or leave empty to choose")
+    show()
+    print("Edge", js("return navigator.userAgent.split(' ').pop()"), "| Windows", sys.getwindowsversion()[:3])
+    ok("the box says it may stay empty", hint() == "Folder path, or leave empty to choose")
 
     click(BUTTON); w = until("the dialog", dialogs)[0]
     ok("an empty box and a click open Windows' dialog")
@@ -126,16 +65,17 @@ try:
     until("its model too", lambda: str(typed) in files())
     ok("a typed folder opens as before, without a dialog", not dialogs())
 
-    asker[0] = object(); click(BUTTON)
-    until("the refusal", lambda: said() == models.AT_THE_PC)
-    ok("another device gets the reason and no dialog", not dialogs() and not off())
-    asker[0] = None
+    of.answer("POST", "/api/models/folders", {"close": of._opened()[0]["id"]})
+    asker[0] = object(); show(); sent.clear(); before = html()
+    ok("another device gets the box as it was", hint() == "D:\\Models")
+    click(BUTTON); time.sleep(2)
+    ok("and an empty box asks nothing there and changes nothing", not sent and not dialogs() and html() == before)
+    ok("asked all the same, the PC refuses", of.answer("POST", "/api/models/choose", {}, asker[0]) == (409, {"error": models.AT_THE_PC}) and not dialogs())
+    asker[0] = None; show()
 
     click(BUTTON); until("the dialog once more", dialogs); of.stop()
     until("it ends with the program", lambda: not dialogs())
     ok("an open dialog ends with the program")
     print("ALL OK")
 finally:
-    try: wd("DELETE", S)
-    except BaseException: pass
-    driver.kill()
+    end()

@@ -1,9 +1,9 @@
-# The same as the Mac part of the first try, on an Intel Mac: GitHub has had no Apple Silicon one free. Throwaway.
-name: Try the folder window on an Intel Mac
+# The branch folder-window on Macs, and its page beside the original's in Safari. Throwaway.
+name: Try the folder window on a Mac
 on:
   push:
     branches: [claude/try-folder-window]
-    paths: [.github/workflows/mac.yml]
+    paths: [.github/workflows/mac.yml, mac_page.py, common.py]
 permissions:
   contents: read
 jobs:
@@ -11,34 +11,37 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [original, folder-window]
-    runs-on: macos-26-intel
+        on: [macos-26-intel, macos-15]
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
-        with:
-          repository: ${{ matrix.what == 'original' && 'bricehoehn/persistence-harness' || github.repository }}
-          ref: ${{ matrix.what == 'original' && '7c9fdb8177303d480740dd06010dd53f7d2209cd' || 'folder-window' }}
-          persist-credentials: false
+        with: {path: try, persist-credentials: false}
+      - uses: actions/checkout@v7
+        with: {path: it, ref: folder-window, persist-credentials: false}
+      - uses: actions/checkout@v7
+        with: {path: original, repository: bricehoehn/persistence-harness, ref: 7c9fdb8177303d480740dd06010dd53f7d2209cd, persist-credentials: false}
       - uses: actions/setup-python@v7
         with: {python-version: "3.13"}
-      - run: grep -v "onnxruntime\|fastembed" requirements.txt > "$RUNNER_TEMP/r.txt"; python -m pip install -q --no-deps -r "$RUNNER_TEMP/r.txt" psutil
+      - run: grep -v "onnxruntime\|fastembed" it/requirements.txt > "$RUNNER_TEMP/r.txt"; python -m pip install -q --no-deps -r "$RUNNER_TEMP/r.txt" psutil
       - name: Its own checks
         run: |
-          uname -m
-          git log -1 --oneline
+          uname -m; cd it; git log -1 --oneline
           bad=0
           t() { echo "::group::$*"; perl -e 'alarm 100; exec @ARGV' "$@"; r=$?; echo "::endgroup::"; echo "RESULT $r: $*"; [ $r = 0 ] || bad=1; }
           export PYTHONPATH=.
           t python -B tests/macos_vm.py
           t python -B tests/mac_host.py
           t python -B tests/mac_update.py
-          [ -f tests/folder_dialog.py ] && t python -B -m unittest discover -s tests -p folder_dialog.py -v
+          t python -B -m unittest discover -s tests -p folder_dialog.py -v
           t node tests/folded.mjs
           t node tests/mac_connection.mjs
-          t swiftc -parse-as-library macos/Onboarding.swift tests/mac_setup.swift -o "$RUNNER_TEMP/a"
-          t "$RUNNER_TEMP/a"
-          t swiftc -parse-as-library macos/LocalUpdates.swift tests/mac_notices.swift -o "$RUNNER_TEMP/b"
-          t "$RUNNER_TEMP/b"
           exit $bad
         shell: bash --noprofile --norc {0}
+      - name: The page in Safari, of both
+        if: ${{ !cancelled() }}
+        run: |
+          sudo safaridriver --enable
+          (cd original && python -B ../try/mac_page.py "$RUNNER_TEMP/original.json")
+          (cd it && python -B ../try/mac_page.py "$RUNNER_TEMP/it.json")
+          cmp "$RUNNER_TEMP/original.json" "$RUNNER_TEMP/it.json" && echo "RESULT 0: the page is the same in both"

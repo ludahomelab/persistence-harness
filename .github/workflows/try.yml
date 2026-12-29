@@ -3,7 +3,7 @@ name: Try the folder window
 on:
   push:
     branches: [claude/try-folder-window]
-    paths: [.github/workflows/try.yml, real.py]
+    paths: [.github/workflows/try.yml, real.py, common.py]
 permissions:
   contents: read
 jobs:
