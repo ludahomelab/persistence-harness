@@ -17,6 +17,8 @@ SETTINGS=/etc/harness-relay.env
 UNIT=/etc/systemd/system/harness-relay.service
 LOG=/var/log/harness-relay-setup.log
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
+# pct exec hands the umask of the host's shell on; with a strict one the relay could not read its program.
+umask 022
 
 say() { printf '  %s\n' "$*"; }
 good() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
