@@ -102,3 +102,26 @@ Each one: what was chosen, and why. The rules it had to keep are the owner's.
     finds its name in the record of the machine's last start, which every start of a run writes anew. The
     same holds for shared addresses: with a model of a provider, a few other sites of that provider can
     be out of reach for the AI's computer.
+
+27. **On Proxmox: a Debian container of its own, without Docker.** The relay needs only Python, so Docker
+    in a container would add a second thing to update. Proxmox can also run images such as Docker's
+    directly, but calls that a technology preview for now, and it would need an image of our own (22).
+    Everything lies on the one disk of the container, because Proxmox leaves other disks out of a backup
+    unless they are marked.
+
+28. **The script calls Proxmox's own commands and nothing of others.** It behaves like the scripts of
+    community-scripts.org (one line, "Default" and "Advanced", the command `update`, the same names for
+    answers given beforehand), but none of their code is in it. Their engine is MIT-licensed and could have
+    been used. It is loaded anew from their server at every start and changes often, and it marks a container
+    as one of theirs, which their updater then looks for in their list and does not find.
+
+29. **It was not offered to community-scripts.org.** Their rules, read on 29 December 2026
+    ([new scripts](https://github.com/community-scripts/DevScripts/blob/main/.github/pull_request_template.md),
+    [requests](https://github.com/community-scripts/ProxmoxVE/blob/main/.github/DISCUSSION_TEMPLATE/request-script.yml)):
+    the app is at least 6 months old, has 1,000 stars or more and publishes releases, the last one not older
+    than 6 months. The relay is from December 2026, has no stars and no releases. If that changes: whoever
+    wants a script in writes it, tests it on a real Proxmox and opens a pull request at DevScripts; or asks
+    for one in their discussions and hopes that somebody writes it. Scripts made with an AI are allowed when
+    they follow their `AGENTS.md`, were checked by a person, and the request says which model was used. It
+    would be a new script: theirs must use their engine and `uv` for Python, and may hold no functions of
+    their own.

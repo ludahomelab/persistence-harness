@@ -9,6 +9,7 @@ owner does nothing here.
 | Where the two PCs are | Where the relay goes | Address you will type |
 |---|---|---|
 | Both in your home | Any machine there with Docker: [Unraid](#a-unraid), [Synology](#b-synology), [Portainer](#c-portainer-or-another-page-for-docker) | `http://` and the machine's number, like `http://192.168.1.20:8787` |
+| Both in your home, and you have Proxmox | [A small container (LXC) of its own](PROXMOX.md), made by one line | the same |
 | Both on one private network such as Tailscale | The same, at home | `http://` and the machine's number there, like `http://100.101.102.103:8787` |
 | Anywhere on the internet | [A VPS](#d-a-vps-reached-over-the-internet) | `https://` and a name, like `https://relay.example.com` |
 
@@ -24,6 +25,7 @@ All files are in the folder `relay` of this repository:
 |---|---|
 | `relay.py` | the relay itself |
 | `paste-home.yaml`, `paste-vps.yaml` | one text to paste, with the relay inside. Needs Docker Compose 2.23.1 or later |
+| `proxmox/create.sh`, `proxmox/inside.sh` | a container (LXC) of its own on Proxmox VE 9, without Docker: [PROXMOX.md](PROXMOX.md) |
 | `compose.yaml`, `compose.vps.yaml` | the same with `relay.py` as a file beside it, for older versions such as Synology's |
 
 ## A. Unraid
