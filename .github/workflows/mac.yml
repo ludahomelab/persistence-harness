@@ -22,7 +22,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7
         with: {python-version: "3.13"}
-      - run: python -m pip install -q -r requirements.txt psutil
+      - run: grep -v "onnxruntime\|fastembed" requirements.txt > "$RUNNER_TEMP/r.txt"; python -m pip install -q --no-deps -r "$RUNNER_TEMP/r.txt" psutil
       - name: Its own checks
         run: |
           uname -m
