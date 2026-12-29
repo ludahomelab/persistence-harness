@@ -4,8 +4,6 @@ name: Relay on Proxmox
 # the relay on it: relay/proxmox. Nothing secret and no paid service is used.
 on:
   workflow_dispatch:
-  push:
-    branches: [relay-proxmox-lxc]
   pull_request:
     paths:
       - relay/relay.py

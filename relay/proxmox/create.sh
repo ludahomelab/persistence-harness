@@ -290,7 +290,7 @@ address_of() {
 }
 
 network() {
-  local tries
+  local tries until
   address=""
   for ((tries = 0; tries < 45; tries++)); do
     address="$(address_of "$made")"
@@ -299,12 +299,12 @@ network() {
   done
   [[ -n "$address" ]] || stop "The container got no address on $var_brg." \
     "Is there a DHCP server on that network? Try again with Advanced and a fixed address."
-  for ((tries = 0; tries < 20; tries++)); do
-    ! pct exec "$made" -- getent hosts deb.debian.org >/dev/null 2>&1 </dev/null || break
+  until=$((SECONDS + 60))
+  while ! pct exec "$made" -- getent hosts deb.debian.org >/dev/null 2>&1 </dev/null; do
+    ((SECONDS < until)) || stop "The container has the address $address but does not reach the internet." \
+      "Names are not found. The name server it was given: $(pct exec "$made" -- sed -n 's/^nameserver *//p' /etc/resolv.conf </dev/null | xargs || true)"
     sleep 1
   done
-  ((tries < 20)) || stop "The container has the address $address but does not reach the internet." \
-    "Names are not found. The name server it was given: $(pct exec "$made" -- sed -n 's/^nameserver *//p' /etc/resolv.conf </dev/null | xargs || true)"
   good "It has the address $address"
 }
 

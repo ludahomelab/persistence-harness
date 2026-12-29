@@ -163,7 +163,7 @@ fi
 bash "\$new/inside.sh" update "\$new/relay.py"
 END
 
-put /usr/local/bin/relay-info 755 <<END
+put /usr/bin/relay-info 755 <<END
 #!/bin/sh
 # The address, the access key and the state of the relay in this container.
 port=\$(sed -n 's/^RELAY_PORT=//p' $SETTINGS | tail -n1)
