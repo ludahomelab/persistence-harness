@@ -131,6 +131,7 @@ no-resolv
 server=10.0.2.3
 DNS
 ifreload -a || systemctl restart networking
+systemctl enable networking
 systemctl enable --now home-network dnsmasq
 systemctl restart dnsmasq
 # The two storages of a usual installation: one for files, one (LVM-thin) for disks.

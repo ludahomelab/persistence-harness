@@ -405,6 +405,9 @@ def menus():
 def after():
     s = json.loads(STATE.read_text())
     with part("After the host was started again"):
+        if not until(lambda: "10.10.10.1" in sh("ip -br a"), 120):
+            print(sh("ip -br a; systemctl --failed; systemctl status networking home-network --no-pager; journalctl -b -u networking --no-pager | tail -20", ok=False)[1])
+            raise AssertionError("The network of the test machine itself is not there.")
         at = f"http://{address(s['ct'])}:8787"
         check("the container and the relay came up by themselves", alive(at))
         check("the messages still wait", waiting(at, s["room"], "one") == s["stands"])
@@ -412,8 +415,9 @@ def after():
 
 
 if __name__ == "__main__":
-    serve()
     print(sh("pveversion"))
+    if sys.argv[1] != "after":
+        serve()
     {"first": first, "menus": menus, "after": after}[sys.argv[1]]()
     print(f"\n{len(failed)} failed" + "".join(f"\n  {name}" for name in failed))
     sys.exit(bool(failed))
