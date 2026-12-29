@@ -1,0 +1,47 @@
+name: Relay on Proxmox
+
+# Puts Proxmox VE 9 on a Debian 13 virtual machine, as Proxmox describes it, and tries the installer of
+# the relay on it: relay/proxmox. Nothing secret and no paid service is used.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - relay/relay.py
+      - relay/proxmox/**
+      - tests/proxmox/**
+      - .github/workflows/relay-proxmox.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-proxmox-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  proxmox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The scripts, read by ShellCheck
+        run: shellcheck -S style relay/proxmox/*.sh tests/proxmox/*.sh
+      - name: Debian 13 in a virtual machine, and Proxmox VE 9 on it
+        timeout-minutes: 40
+        run: tests/proxmox/machine.sh make
+      - name: Install, use, update, back up and restore
+        id: try
+        timeout-minutes: 30
+        run: tests/proxmox/machine.sh try first
+      - name: The menus
+        if: ${{ !cancelled() && steps.try.outcome != 'skipped' }}
+        timeout-minutes: 15
+        run: tests/proxmox/machine.sh try menus
+      - name: The whole host starts again
+        if: ${{ !cancelled() && steps.try.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          tests/proxmox/machine.sh again
+          tests/proxmox/machine.sh try after
