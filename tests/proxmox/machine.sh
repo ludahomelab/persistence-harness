@@ -111,6 +111,12 @@ iface vmbr0 inet static
     bridge-ports none
     bridge-stp off
     bridge-fd 0
+    bridge-vlan-aware yes
+    bridge-vids 2-4094
+
+auto vmbr0.20
+iface vmbr0.20 inet static
+    address 10.10.20.1/24
 NET
 cat >/etc/systemd/system/home-network.service <<UNIT
 [Unit]
@@ -119,14 +125,16 @@ After=networking.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/sbin/sysctl -w net.ipv4.ip_forward=1
-ExecStart=/usr/sbin/iptables -t nat -A POSTROUTING -s 10.10.10.0/24 ! -o vmbr0 -j MASQUERADE
+ExecStart=/usr/sbin/iptables -t nat -A POSTROUTING -s 10.10.0.0/16 ! -d 10.10.0.0/16 -j MASQUERADE
 [Install]
 WantedBy=multi-user.target
 UNIT
 cat >/etc/dnsmasq.d/home.conf <<DNS
 interface=vmbr0
+interface=vmbr0.20
 bind-dynamic
 dhcp-range=10.10.10.100,10.10.10.200,1h
+dhcp-range=10.10.20.100,10.10.20.200,1h
 no-resolv
 server=10.0.2.3
 DNS

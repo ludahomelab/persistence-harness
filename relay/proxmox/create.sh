@@ -9,7 +9,7 @@
 #
 # Every answer can also be given beforehand, with the names that community-scripts.org uses:
 #   var_ctid var_hostname var_cpu var_ram var_disk var_brg var_net (dhcp or 192.168.1.20/24) var_gateway
-#   var_vlan var_container_storage var_template_storage
+#   var_ns var_vlan var_container_storage var_template_storage
 # and two of its own: relay_port, and relay_yes=1 to be asked nothing.
 
 set -Eeuo pipefail
@@ -139,7 +139,7 @@ in_ram() { number "$1" 256 65536; }
 in_disk() { number "$1" 2 1024; }
 in_port() { number "$1" 1024 65535; }
 in_vlan() { [[ -z "$1" ]] || number "$1" 1 4094; }
-in_gateway() { [[ -z "$1" ]] || is_ip "$1"; }
+in_address() { [[ -z "$1" ]] || is_ip "$1"; }
 
 choose_bridge() {
   local net name
@@ -157,18 +157,19 @@ choose_bridge() {
 }
 
 advanced() {
-  ask var_ctid "Number" "The number of the container." is_free_id "That number is taken, or not a number from 100 up."
-  ask var_hostname "Name" "The name of the container." is_name "Letters, digits and hyphens only."
+  ask var_ctid "Container ID" "The ID number of the container in Proxmox." is_free_id "That ID is taken, or not a number from 100 up."
+  ask var_hostname "Hostname" "The hostname of the container." is_name "Letters, digits and hyphens only."
+  choose_bridge
+  ask var_vlan "VLAN" "VLAN tag. Leave it empty if you do not use any." in_vlan "Empty, or a number from 1 to 4094."
+  ask var_net "Address" "Its address: dhcp, or a fixed one such as 192.168.1.20/24." is_net "Write dhcp, or an address with / and the size of the network, such as 192.168.1.20/24."
+  if [[ "$var_net" != dhcp ]]; then
+    ask var_gateway "Router" "The address of the router on that network." is_ip "An address such as 192.168.1.1."
+    ask var_ns "DNS" "The DNS server it uses. Leave it empty to use the one of this Proxmox host." in_address "Empty, or an address such as 192.168.1.1."
+  fi
+  ask relay_port "Port" "The port the relay listens on." in_port "A number from 1024 to 65535."
   ask var_disk "Disk" "Size of its disk in GB. Debian and the relay use about 1 GB; waiting messages use at most 0.2 GB." in_disk "A whole number from 2 up."
   ask var_ram "Memory" "Memory in MB, as an upper limit. It uses far less." in_ram "A whole number from 256 up."
   ask var_cpu "Processor" "Processor cores it may use." in_cores "A whole number from 1 to $(nproc)."
-  choose_bridge
-  ask var_vlan "VLAN" "VLAN number. Leave it empty if you do not use any." in_vlan "Empty, or a number from 1 to 4094."
-  ask var_net "Address" "Its address: dhcp, or a fixed one such as 192.168.1.20/24." is_net "Write dhcp, or an address with / and the size of the network, such as 192.168.1.20/24."
-  if [[ "$var_net" != dhcp ]]; then
-    ask var_gateway "Router" "The address of your router." is_ip "An address such as 192.168.1.1."
-  fi
-  ask relay_port "Port" "The port the relay listens on." in_port "A number from 1024 to 65535."
 }
 
 settings() {
@@ -176,7 +177,7 @@ settings() {
   var_ctid="${var_ctid:-$(pvesh get /cluster/nextid)}"
   var_hostname="${var_hostname:-harness-relay}"
   var_cpu="${var_cpu:-1}" var_ram="${var_ram:-512}" var_disk="${var_disk:-2}"
-  var_net="${var_net:-dhcp}" var_gateway="${var_gateway:-}" var_vlan="${var_vlan:-}"
+  var_net="${var_net:-dhcp}" var_gateway="${var_gateway:-}" var_vlan="${var_vlan:-}" var_ns="${var_ns:-}"
   relay_port="${relay_port:-8787}"
   if [[ -z "${var_brg:-}" ]]; then
     var_brg=vmbr0
@@ -185,7 +186,7 @@ settings() {
   if ! quiet; then
     how="$(box "$TITLE" --menu "\nThis makes a small container that passes sealed messages between two harnesses in your home.\n" 15 68 3 \
       "Default" "Usual settings, address from your router" \
-      "Advanced" "Choose each setting" \
+      "Advanced" "Pick ID, hostname, VLAN, address, size" \
       "Exit" "Change nothing")" || nothing
     case "$how" in
     Advanced) advanced ;;
@@ -201,7 +202,8 @@ settings() {
   in_vlan "$var_vlan" || stop "'$var_vlan' is not the number of a VLAN."
   is_bridge "$var_brg" || stop "This host has no bridge '$var_brg'."
   is_net "$var_net" || stop "'$var_net' is not an address. Write dhcp, or one such as 192.168.1.20/24."
-  in_gateway "$var_gateway" || stop "'$var_gateway' is not the address of a router."
+  in_address "$var_gateway" || stop "'$var_gateway' is not the address of a router."
+  in_address "$var_ns" || stop "'$var_ns' is not the address of a DNS server."
   [[ "$var_net" == dhcp || -n "$var_gateway" ]] || stop "A fixed address also needs var_gateway, the address of your router."
 
   storage rootdir "the container" "${var_container_storage:-}"
@@ -216,14 +218,14 @@ confirm() {
   local address="$var_net"
   [[ "$var_net" == dhcp ]] && address="from your router (DHCP)"
   yes_no "Make this container?" --yesno "\
-Number:    $var_ctid
-Name:      $var_hostname
+ID:        $var_ctid
+Hostname:  $var_hostname
 System:    Debian 13, unprivileged
 Disk:      $var_disk GB on $var_container_storage
 Memory:    up to $var_ram MB
 Cores:     $var_cpu
 Network:   $var_brg${var_vlan:+, VLAN $var_vlan}
-Address:   $address
+Address:   $address${var_ns:+, DNS $var_ns}
 Port:      $relay_port
 
 It starts by itself when Proxmox starts." 19 68 || nothing
@@ -268,13 +270,15 @@ Passes sealed messages between two harnesses. In the **Console** of this contain
 - \`update\` for a new version of the relay
 
 [Guide]($GUIDE)"
+  local -a dns=()
+  [[ -z "$var_ns" ]] || dns=(--nameserver "$var_ns")
   # Proxmox unpacks the template under the umask of this shell; with a strict one Debian's own programs
   # could not read their files. Nesting: systemd of Debian 13 isolates its services with it.
   (
     umask 022
     pct create "$var_ctid" "$volume" --hostname "$var_hostname" --ostype debian \
       --cores "$var_cpu" --memory "$var_ram" --swap 256 --rootfs "$var_container_storage:$var_disk" \
-      --net0 "$net" --unprivileged 1 --features nesting=1 --onboot 1 --timezone host \
+      --net0 "$net" "${dns[@]}" --unprivileged 1 --features nesting=1 --onboot 1 --timezone host \
       --tags "$TAG" --description "$notes"
   ) >"$work/create.log" 2>&1 || {
     tail -n 15 "$work/create.log" >&2

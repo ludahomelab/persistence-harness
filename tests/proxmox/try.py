@@ -340,7 +340,10 @@ DOWN, RIGHT, ESC = "\x1b[B", "\t", "\x1b"
 
 def menus():
     env = {"RELAY_FROM": FROM}
-    known = json.loads(STATE.read_text())["ct"]
+    code, said = install()
+    print(said)
+    assert code == 0, "There is nothing to try the menus with."
+    known = 100
     with part("A relay is there: update it from the menu"):
         t = Terminal(ONE_LINE, env)
         t.see("Update the relay in")
@@ -357,20 +360,30 @@ def menus():
         t = Terminal(ONE_LINE, env)
         t.see("Update the relay in")
         t.key(DOWN + "\r")
-        t.see("Usual settings")
+        t.see("Pick ID, hostname, VLAN")
         t.key(DOWN + "\r")
-        t.see("number of the container")
+        t.see("ID number of the container")
         t.write(str(known))
         t.see("is taken")
         t.key("\r")
-        t.see("number of the container")
+        t.see("ID number of the container")
         t.write("150")
-        t.see("name of the container")
+        t.see("hostname of the container")
+        t.write("second relay!")
+        t.see("hyphens only")
+        t.key("\r")
+        t.see("hostname of the container")
         t.write("second-relay")
-        for question, given in (("Size of its disk", "3"), ("Memory in MB", "384"), ("Processor cores", "2"), ("bridge (network)", ""),
-                                ("VLAN number", ""), ("Its address", "10.10.10.50/24"), ("your router", "10.10.10.1"), ("port the relay", "8790")):
+        t.see("bridge (network)")
+        t.key("\r")
+        t.see("VLAN tag")
+        t.write("5000")
+        t.see("from 1 to 4094")
+        t.key("\r")
+        for question, given in (("VLAN tag", "20"), ("Its address", "10.10.20.50/24"), ("the router", "10.10.20.1"), ("DNS server", "10.10.20.1"),
+                                ("port the relay", "8790"), ("Size of its disk", "3"), ("Memory in MB", "384"), ("Processor cores", "2")):
             t.see(question)
-            t.write(given) if given else t.key("\r")
+            t.write(given)
         t.see("Make this container?")
         t.key("\r")
         t.see("The relay is ready", 600)
@@ -378,8 +391,16 @@ def menus():
         config = sh("pct config 150")
         print(config)
         check("as it was asked for", all(x in config for x in (
-            "hostname: second-relay", "memory: 384", "cores: 2", "ip=10.10.10.50/24", "gw=10.10.10.1", "size=3G")))
-        check("the port too", alive("http://10.10.10.50:8790"))
+            "hostname: second-relay", "memory: 384", "cores: 2", "ip=10.10.20.50/24", "gw=10.10.20.1", "tag=20", "nameserver: 10.10.20.1", "size=3G")))
+        check("the port too", alive("http://10.10.20.50:8790"))
+        check("it is on that VLAN alone", "10.10.20.50" in sh("ip neigh show dev vmbr0.20") and "10.10.20.50" not in sh("ip neigh show dev vmbr0"),
+              sh("ip neigh"))
+    with part("A VLAN, with an address from its router"):
+        code, said = install(var_ctid="151", var_hostname="third-relay", var_vlan="20")
+        at = f"http://{address(151)}:8787"
+        check("it ends well", code == 0 and "10.10.20." in at and at in said, said)
+        check("the relay answers there", alive(at))
+        sh("pct stop 151 && pct destroy 151")
     with part("Usual settings, a relay that does not work, and the offer to remove it"):
         program = SERVED / "relay/relay.py"
         old = program.read_text()

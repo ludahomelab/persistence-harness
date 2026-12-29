@@ -15,8 +15,8 @@ You need Proxmox VE 9 on an Intel or AMD processor.
    bash -c "$(curl -fsSL https://raw.githubusercontent.com/ludahomelab/persistence-harness-link/main/relay/proxmox/create.sh)"
    ```
 
-3. Choose **Default**. **Advanced** asks for each setting: number, name, disk, memory, cores, bridge, VLAN,
-   address and port. If more than one storage can hold the container, it asks which.
+3. Choose **Default**. **Advanced** asks for each setting: container ID, hostname, bridge, VLAN tag,
+   address, port, disk, memory and cores. What you leave as it is stays usual. If more than one storage can hold the container, it asks which.
 4. Look at the list and choose **Yes**. It takes one or two minutes.
 5. At the end it shows the **address** and the **access key**. Type both on the page of the harness that
    sends the invitation.
@@ -71,6 +71,13 @@ Do not let the restored container and the old one run at the same time: both wou
 They are in the file `/etc/harness-relay.env` in the container; what each one means is in
 [RELAY-SETUP.md](RELAY-SETUP.md#settings). After a change, restart the container.
 
+On Proxmox's page you can change these later: the hostname under **DNS**, the VLAN tag and the address under
+**Network**, memory and cores under **Resources**. The container ID stays for good.
+
+**On a VLAN:** both PCs with a harness must be allowed to reach the relay's address and port through your
+router's firewall. The container itself needs the internet only to be made and updated. With a fixed address
+the installer also asks for a DNS server, because the one of the Proxmox host may not be reachable from there.
+
 ## If something goes wrong
 
 | What you see | What it means |
@@ -100,7 +107,7 @@ container and a host started again, updates (also a broken one, a full disk and 
 of community-scripts.org, snapshots, backups of all three kinds, restore and removal.
 
 Not checked: a Proxmox on real hardware, Proxmox's page itself with its Console, ZFS and other storages than
-LVM-thin and a folder, VLANs, a cluster, Proxmox Backup Server, and two harnesses connected through this
+LVM-thin and a folder, VLANs through a real switch, a cluster, Proxmox Backup Server, and two harnesses connected through this
 container.
 
 Sources: Proxmox's [container manual](https://pve.proxmox.com/pve-docs/pct.1.html) of version 9.3.1, and its
