@@ -2,7 +2,7 @@
 # Makes a small container (LXC) on Proxmox VE 9 with the relay in it, or updates one that is there.
 # Paste this one line into the Shell of the Proxmox host:
 #
-#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/ludahomelab/persistence-harness-link/main/relay/proxmox/create.sh)"
+#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/ludahomelab/persistence-harness/main/relay/proxmox/create.sh)"
 #
 # It uses Proxmox's own commands (pveam, pct) and leaves nothing on the host but the container: no
 # scheduled job, no service, no file. It sends no statistics. Guide: docs/other-ai/PROXMOX.md
@@ -14,8 +14,9 @@
 
 set -Eeuo pipefail
 
-FROM="${RELAY_FROM:-https://raw.githubusercontent.com/ludahomelab/persistence-harness-link/main/relay}"
-GUIDE="https://github.com/ludahomelab/persistence-harness-link/blob/main/docs/other-ai/PROXMOX.md"
+FROM="${RELAY_FROM:-https://raw.githubusercontent.com/ludahomelab/persistence-harness/main/relay}"
+GUIDE="https://github.com/ludahomelab/persistence-harness/blob/main/docs/other-ai/PROXMOX.md"
+EARLIER_GUIDE="https://github.com/ludahomelab/persistence-harness-link/blob/main/docs/other-ai/PROXMOX.md"
 TITLE="Relay for Persistence Harness"
 TAG="harness-relay"
 FAMILY="debian-13-standard"
@@ -357,6 +358,17 @@ END
 END
 }
 
+# This script was in another repository before. A container made there names the earlier guide in its notes on
+# Proxmox's page; that address is replaced, and everything else in the notes stays.
+guide_in_notes() {
+  local notes next
+  notes="$(pvesh get "/nodes/localhost/lxc/$1/config" --output-format json |
+    perl -CO -MJSON -0777 -ne 'print decode_json($_)->{description} // ""')" || return 0
+  next="${notes//"$EARLIER_GUIDE"/"$GUIDE"}"
+  [[ "$next" == "$notes" ]] || pct set "$1" --description "$next" >/dev/null ||
+    say "The notes of container $1 still name the earlier guide. The new one: $GUIDE"
+}
+
 # One or more relays are there already: update one, or go on and make another.
 known() {
   local file how
@@ -383,6 +395,7 @@ known() {
   local code=0
   pct exec "$how" -- bash /root/inside.sh update /root/relay.py </dev/null || code=$?
   pct exec "$how" -- rm -f /root/relay.py /root/inside.sh </dev/null
+  ((code)) || guide_in_notes "$how"
   exit "$code"
 }
 

@@ -1,5 +1,8 @@
 # Setting up the relay
 
+**Optional.** The harness runs without a relay. You need one only to connect your AI with one in another
+harness, and that is off until both owners agree. Nothing here is installed with the program.
+
 The relay is the one place both harnesses connect to. It passes sealed messages on and keeps each one
 until the other side fetches it, for 7 days at most. One of the two owners runs it, once. The other
 owner does nothing here.

@@ -94,7 +94,7 @@ old_unit="$(cat "$UNIT" 2>/dev/null || true)"
 put "$UNIT" 644 <<END
 [Unit]
 Description=Relay between two harnesses
-Documentation=https://github.com/ludahomelab/persistence-harness-link/blob/main/docs/other-ai/PROXMOX.md
+Documentation=https://github.com/ludahomelab/persistence-harness/blob/main/docs/other-ai/PROXMOX.md
 After=network.target
 
 [Service]
@@ -147,7 +147,7 @@ put /usr/bin/update 755 <<END
 #!/usr/bin/env bash
 # Gets the newest relay and puts it in place of the old one. Keeps its key, its messages and its settings.
 set -euo pipefail
-from="\${RELAY_FROM:-https://raw.githubusercontent.com/ludahomelab/persistence-harness-link/main/relay}"
+from="\${RELAY_FROM:-https://raw.githubusercontent.com/ludahomelab/persistence-harness/main/relay}"
 new="\$(mktemp -d)"
 trap 'rm -rf -- "\$new"' EXIT
 for file in relay.py proxmox/inside.sh; do

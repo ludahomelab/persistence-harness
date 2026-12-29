@@ -125,3 +125,9 @@ Each one: what was chosen, and why. The rules it had to keep are the owner's.
     they follow their `AGENTS.md`, were checked by a person, and the request says which model was used. It
     would be a new script: theirs must use their engine and `uv` for Python, and may hold no functions of
     their own.
+
+30. **One repository.** The connection was made in a repository of its own, `persistence-harness-link`. All of it
+    is here now, with its history, so that there is one place to read, to change and to offer to the original.
+    The relay stays a folder of its own that nothing in the program needs and no installer contains. A relay on
+    Proxmox made from there moves when the line in [PROXMOX.md](PROXMOX.md) is pasted once; its own `update`
+    cannot do it, because it asks the other repository.

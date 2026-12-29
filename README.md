@@ -62,6 +62,8 @@ If a model is too big for your PC, the program says so before you add it.
 - See the time, tokens, messages and tools of a run in numbers and graphs, and compare
   your runs.
 - Use it from your phone or another computer, through Tailscale.
+- Let its AI and the AI of another harness write to each other, if both owners want that.
+  This needs [a relay](#optional-a-relay).
 
 ![The page of a new run](app/docs/how-to/pictures/new-run.png)
 
@@ -86,6 +88,16 @@ If a model is too big for your PC, the program says so before you add it.
 Have a model file already? Click "Use my own model" on that page. What is
 there is not downloaded again. Answers to other questions are in
 [Help](app/docs/HOW-TO.md), which is also in the program.
+
+## Optional: a relay
+
+You do not need this to use the program. It is only for connecting your AI with an AI in another
+harness, and that is off until both owners agree.
+
+The relay is a small program that passes their sealed texts on and cannot read them. One of the two
+owners runs it, in Docker or in a container on Proxmox. It is in the folder [relay](relay). The
+installer does not contain it, and nothing starts it for you.
+[How to set it up](docs/other-ai/RELAY-SETUP.md).
 
 ## Safety, in plain words
 

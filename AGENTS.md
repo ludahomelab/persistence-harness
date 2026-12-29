@@ -19,6 +19,7 @@ page does not repeat it.
 | `vm` | The model's virtual machine and the limits on its network |
 | `descriptions` | The text the model reads |
 | `scripts`, `Emergency stop.cmd` | The emergency stop that works on its own |
+| `relay` | Optional: the relay between two harnesses, run by one of the two owners. The program does not need it |
 | `app` | The Windows application: window, setup, installer |
 | `app/docs` | How-to, licence, terms, privacy, parts made by others |
 

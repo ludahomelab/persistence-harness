@@ -1,5 +1,8 @@
 # The relay in a container on Proxmox
 
+**Optional.** You need a relay only to connect your AI with one in another harness, and only one of the two
+owners runs it.
+
 One line in the Shell of your Proxmox makes a small container (LXC) with the relay in it. It is for the
 relay in your home, with both PCs in the same network or in one private network such as Tailscale. For two
 homes over the internet, see [the VPS part of the other guide](RELAY-SETUP.md#d-a-vps-reached-over-the-internet).
@@ -12,7 +15,7 @@ You need Proxmox VE 9 on an Intel or AMD processor.
 2. Paste this line and press Enter:
 
    ```
-   bash -c "$(curl -fsSL https://raw.githubusercontent.com/ludahomelab/persistence-harness-link/main/relay/proxmox/create.sh)"
+   bash -c "$(curl -fsSL https://raw.githubusercontent.com/ludahomelab/persistence-harness/main/relay/proxmox/create.sh)"
    ```
 
 3. Choose **Default**. **Advanced** asks for each setting: container ID, hostname, bridge, VLAN tag,
@@ -37,6 +40,11 @@ On Proxmox itself nothing else changes: no scheduled job, no service, no file. T
 it finds the relay that is there and offers to update it. The access key, the connections, the waiting
 messages and your settings stay. The new relay is tried before the old one is thrown away: if it does not
 answer, the old one is put back with all it had.
+
+**A relay made with the script of `persistence-harness-link`,** where this script was before: its `update` still
+looks there. Paste the line above once in the Shell of the Proxmox host and choose the relay that is there. From
+then on `update` looks here, and the address, the access key, the connections, the waiting messages and your
+settings are the same as before. Do not use the earlier line again: it would point the relay back.
 
 **Debian in the container:** like any other container. After an update of Python the relay starts again by
 itself, so that it does not go on with the old one. Downloaded packages are not kept.

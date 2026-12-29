@@ -1,6 +1,6 @@
 # The pull request for the Windows repository
 
-Merged on 28 December 2026 as pull request 22, from the commit that the branch `ready-to-merge` still marks.
+Merged on 28 December 2026 as pull request 22, from the commit that the branch `ready-to-merge` in `persistence-harness-link` still marks.
 Two fixes from the real test followed as pull request 23. This page is kept as the record.
 
 **Title:** Let the AI of a run write to an AI in another harness

@@ -30,6 +30,10 @@ HERE = Path(__file__).resolve().parents[2]
 SERVED = Path("/root/served")
 FROM = "http://10.10.10.1:8000/relay"
 STATE = Path("/root/state.json")
+# The script as it was in the repository persistence-harness-link, out of this repository's own history.
+# Containers made with it ask that repository for updates.
+EARLIER = "https://raw.githubusercontent.com/ludahomelab/persistence-harness/e4b877db56dc5f91ce18b1c69bf688ce0cf2dd4b/relay"
+HOME = "https://raw.githubusercontent.com/ludahomelab/persistence-harness/main/relay"
 # The two tools of community-scripts.org that owners run over all their containers, as they were on
 # 29 December 2026.
 THEIRS = "https://raw.githubusercontent.com/community-scripts/ProxmoxVE/29d7095466d1e60ae70dac0605e07a32135fb8a5"
@@ -340,10 +344,44 @@ DOWN, RIGHT, ESC = "\x1b[B", "\t", "\x1b"
 
 def menus():
     env = {"RELAY_FROM": FROM}
-    code, said = install()
+    code, said = sh(f'bash -c "$(curl -fsSL {EARLIER}/proxmox/create.sh)"', ok=False, env={"RELAY_FROM": EARLIER, "relay_yes": "1"})
     print(said)
     assert code == 0, "There is nothing to try the menus with."
     known = 100
+    with part("A relay made by the earlier repository's script moves here, from the menu"):
+        elsewhere = "grep -rl persistence-harness-link /etc /usr/bin /usr/local /opt /root /var/lib/harness-relay 2>/dev/null | sort | xargs"
+        there = inside(known, elsewhere)
+        check("it asks the earlier repository for updates", "/usr/bin/update" in there, there)
+        at, key = f"http://{address(known)}:8787", inside(known, f"cat {KEY}")
+        inside(known, "sed -i 's/^#RELAY_KEEP_DAYS=7/RELAY_KEEP_DAYS=6/' /etc/harness-relay.env && systemctl restart harness-relay")
+        assert alive(at)
+        room = new_room(at, key, "moves")
+        put(at, room, "moves", "sent before")
+        stands = waiting(at, room, "moves")
+        settings = inside(known, "cat /etc/harness-relay.env")
+        config = sh(f"pct config {known} | grep -v ^description")
+        notes = "pvesh get /nodes/localhost/lxc/100/config --output-format json | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"description\"])'"
+        sh(f"pct set {known} --description \"$({notes}; echo; echo 'My own line: 100% ü \\ [x](y)')\"")
+        noted = sh(notes)
+        assert "persistence-harness-link" in noted and "My own line" in noted, noted
+        t = Terminal(ONE_LINE, env)
+        t.see("Update the relay in")
+        t.key("\r")
+        t.see("version 1.0.0", 90)
+        check("it ends well", t.ends() == 0)
+        check("nothing in it names the earlier repository", (left := inside(known, elsewhere)) == "", left)
+        check("its update asks this repository", f"RELAY_FROM:-{HOME}}}" in inside(known, "cat /usr/bin/update"))
+        check("the same address and key", alive(at) and inside(known, f"cat {KEY}") == key and at == f"http://{address(known)}:8787")
+        check("the same connection and messages", waiting(at, room, "moves") == stands and "sent before" in stands, stands)
+        put(at, room, "moves", "sent after")
+        check("the connection goes on", waiting(at, room, "moves")[-1] == "sent after")
+        check("the same settings", inside(known, "cat /etc/harness-relay.env") == settings and "RELAY_KEEP_DAYS=6" in settings)
+        check("the same container", sh(f"pct config {known} | grep -v ^description") == config)
+        check("in its notes only the guide's address is new",
+              sh(notes) == noted.replace("persistence-harness-link", "persistence-harness"), sh(notes))
+        code, said = inside(known, f"RELAY_FROM={FROM} update", ok=False)
+        check("the next update finds nothing to do", code == 0 and "up to date" in said, said)
+        check("no service failed", (left := inside(known, "systemctl --failed --no-legend --plain")) == "", left)
     with part("A relay is there: update it from the menu"):
         t = Terminal(ONE_LINE, env)
         t.see("Update the relay in")

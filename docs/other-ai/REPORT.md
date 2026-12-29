@@ -1,10 +1,13 @@
 # Final report
 
+*A record of how the connection was made. It was written in a repository of its own, `persistence-harness-link`,
+whose content is now all here. The branches it names are there.*
+
 28 December 2026, brought up to date the same day before the merge. Written by Claude.
 
 **It works, also with a real model.** It is merged into the Windows repository (pull request 22). Two runs on
 the owner's Windows PC, with a real model, connected through a relay on that PC and wrote to each other by the
-[checklist](other-ai/TEST-CHECKLIST.md). That test was done and reported by Claude Code there. It has not been tried with
+[checklist](TEST-CHECKLIST.md). That test was done and reported by Claude Code there. It has not been tried with
 two PCs, over the internet, or with a lasting relay (step 25).
 
 The real test found two small faults. Both are fixed in Windows main (pull request 23) and here:
@@ -18,13 +21,13 @@ The real test found two small faults. Both are fixed in Windows main (pull reque
 
 | | |
 |---|---|
-| The program with the connection | this repository, branch `main` |
+| The program with the connection | this repository, branch `main` (then the other one) |
 | The change set for the Windows repository | branch `for-windows`: now the same as Windows main `8384ff3`. Text of the pull request: [PULL-REQUEST.md](PULL-REQUEST.md) |
-| How to set up the relay | [other-ai/RELAY-SETUP.md](other-ai/RELAY-SETUP.md) |
-| Your numbered test | [other-ai/TEST-CHECKLIST.md](other-ai/TEST-CHECKLIST.md) |
-| What Mac and Linux need | [other-ai/MAC-AND-LINUX.md](other-ai/MAC-AND-LINUX.md) |
-| How it works | [other-ai/DESIGN.md](other-ai/DESIGN.md) |
-| Every choice and why | [other-ai/DECISIONS.md](other-ai/DECISIONS.md) |
+| How to set up the relay | [RELAY-SETUP.md](RELAY-SETUP.md) |
+| Your numbered test | [TEST-CHECKLIST.md](TEST-CHECKLIST.md) |
+| What Mac and Linux need | [MAC-AND-LINUX.md](MAC-AND-LINUX.md) |
+| How it works | [DESIGN.md](DESIGN.md) |
+| Every choice and why | [DECISIONS.md](DECISIONS.md) |
 
 ## The choices you may care about
 
