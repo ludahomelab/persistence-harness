@@ -106,9 +106,12 @@ the above there. On 29 December 2026 that was Proxmox VE 9.3.1: installing with 
 container and a host started again, updates (also a broken one, a full disk and no internet), both tools
 of community-scripts.org, snapshots, backups of all three kinds, restore and removal.
 
-Not checked: a Proxmox on real hardware, Proxmox's page itself with its Console, ZFS and other storages than
-LVM-thin and a folder, VLANs through a real switch, a cluster, Proxmox Backup Server, and two harnesses connected through this
-container.
+**On a real Proxmox:** on 29 December 2026 its owner installed the relay with the script and ran `update` in the
+container. Both worked. Nothing more was reported from there.
+
+Not checked on a real one: starting container and host again, snapshots, backup and restore, and a VLAN through a
+real switch. Checked nowhere yet: ZFS and other storages than LVM-thin and a folder, a cluster, Proxmox Backup
+Server, and two harnesses connected through this container.
 
 Sources: Proxmox's [container manual](https://pve.proxmox.com/pve-docs/pct.1.html) of version 9.3.1, and its
 guide for [Proxmox VE on Debian 13](https://pve.proxmox.com/wiki/Install_Proxmox_VE_on_Debian_13_Trixie).
