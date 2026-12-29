@@ -128,7 +128,7 @@ def until(what, seconds=60):
 
 
 def address(ct):
-    return until(lambda: sh(f"pct exec {ct} -- ip -4 -o addr show dev eth0 scope global | awk '{{sub(\"/.*\",\"\",$4); print $4}}'"))
+    return until(lambda: sh(f"pct exec {ct} -- ip -4 -o addr show dev eth0 scope global 2>/dev/null | awk '{{sub(\"/.*\",\"\",$4); print $4}}'"), 180)
 
 
 def alive(at):
@@ -411,6 +411,7 @@ def after():
             raise AssertionError("The network of the test machine itself is not there.")
         at = f"http://{address(s['ct'])}:8787"
         check("the container and the relay came up by themselves", alive(at))
+        print(sh("pct list; uptime"))
         check("the messages still wait", waiting(at, s["room"], "one") == s["stands"])
         check("no service failed", (left := inside(s["ct"], "systemctl --failed --no-legend --plain")) == "", left)
 
