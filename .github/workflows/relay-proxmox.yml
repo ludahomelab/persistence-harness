@@ -20,6 +20,11 @@ concurrency:
 
 jobs:
   proxmox:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [use, menus]
+    name: ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -33,14 +38,15 @@ jobs:
         run: tests/proxmox/machine.sh make
       - name: Install, use, update, back up and restore
         id: try
+        if: matrix.part == 'use'
         timeout-minutes: 30
         run: tests/proxmox/machine.sh try first
-      - name: The menus
-        if: ${{ !cancelled() && steps.try.outcome != 'skipped' }}
+      - name: The menus, and a VLAN
+        if: matrix.part == 'menus'
         timeout-minutes: 15
         run: tests/proxmox/machine.sh try menus
       - name: The whole host starts again
-        if: ${{ !cancelled() && steps.try.outcome == 'success' }}
+        if: matrix.part == 'use'
         timeout-minutes: 10
         run: |
           tests/proxmox/machine.sh again
