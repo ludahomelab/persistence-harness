@@ -14,10 +14,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 25
     env:                      # (the machine's own is a short name, RUNNER~1, that the original's repair.py does not expect)
-      TEMP: D:\t
-      TMP: D:\t
+      TEMP: D:\a
+      TMP: D:\a
     steps:
-      - run: mkdir D:\t
       - uses: actions/checkout@v7
         with: {path: try, persist-credentials: false}
       - uses: actions/checkout@v7
