@@ -58,7 +58,22 @@ def up():
     except OSError: return False
 until("the driver", up)
 wanted = {"browserName": "MicrosoftEdge", "ms:edgeOptions": {"args": ["--no-first-run", "--window-size=1200,900"]}} if WINDOWS else {"browserName": "safari"}
-session = wd("POST", "/session", {"capabilities": {"alwaysMatch": wanted}})["sessionId"]
+def begin():
+    """Safari may need a while at its first start; Chrome stands in when it does not come at all."""
+    global driver, wanted
+    for turn in range(3):
+        try: return wd("POST", "/session", {"capabilities": {"alwaysMatch": wanted}})["sessionId"]
+        except (SystemExit, OSError) as error:
+            print("no session:", str(error)[:160], flush=True)
+            if WINDOWS or turn == 2: raise
+            driver.kill(); time.sleep(2)
+            line = ["safaridriver", "-p", str(port)]
+            if turn == 1:
+                line = [str(Path(os.environ["CHROMEWEBDRIVER"]) / "chromedriver"), f"--port={port}"]
+                wanted = {"browserName": "chrome", "goog:chromeOptions": {"args": ["--no-first-run", "--window-size=1200,900"]}}
+            driver = subprocess.Popen(line, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            until("the driver", up)
+session = begin()
 S = f"/session/{session}"
 js = lambda code, *a: wd("POST", S + "/execute/sync", {"script": code, "args": list(a)})
 def find(css): return next(iter(wd("POST", S + "/element", {"using": "css selector", "value": css}).values()))

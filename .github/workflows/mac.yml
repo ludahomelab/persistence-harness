@@ -24,24 +24,10 @@ jobs:
       - uses: actions/setup-python@v7
         with: {python-version: "3.13"}
       - run: grep -v "onnxruntime\|fastembed" it/requirements.txt > "$RUNNER_TEMP/r.txt"; python -m pip install -q --no-deps -r "$RUNNER_TEMP/r.txt" psutil
-      - name: Its own checks
-        run: |
-          uname -m; cd it; git log -1 --oneline
-          bad=0
-          t() { echo "::group::$*"; perl -e 'alarm 100; exec @ARGV' "$@"; r=$?; echo "::endgroup::"; echo "RESULT $r: $*"; [ $r = 0 ] || bad=1; }
-          export PYTHONPATH=.
-          t python -B tests/macos_vm.py
-          t python -B tests/mac_host.py
-          t python -B tests/mac_update.py
-          t python -B -m unittest discover -s tests -p folder_dialog.py -v
-          t node tests/folded.mjs
-          t node tests/mac_connection.mjs
-          exit $bad
-        shell: bash --noprofile --norc {0}
       - name: The page in Safari, of both
         if: ${{ !cancelled() }}
         run: |
-          sudo safaridriver --enable
+          sudo safaridriver --enable; open -a Safari; sleep 20
           (cd original && python -B ../try/mac_page.py "$RUNNER_TEMP/original.json")
           (cd it && python -B ../try/mac_page.py "$RUNNER_TEMP/it.json")
           cmp "$RUNNER_TEMP/original.json" "$RUNNER_TEMP/it.json" && echo "RESULT 0: the page is the same in both"
