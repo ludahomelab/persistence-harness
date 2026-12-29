@@ -1,0 +1,44 @@
+# The same as the Mac part of the first try, on an Intel Mac: GitHub has had no Apple Silicon one free. Throwaway.
+name: Try the folder window on an Intel Mac
+on:
+  push:
+    branches: [claude/try-folder-window]
+    paths: [.github/workflows/mac.yml]
+permissions:
+  contents: read
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [original, folder-window]
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ matrix.what == 'original' && 'bricehoehn/persistence-harness' || github.repository }}
+          ref: ${{ matrix.what == 'original' && '7c9fdb8177303d480740dd06010dd53f7d2209cd' || 'folder-window' }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.13"}
+      - run: python -m pip install -q -r requirements.txt psutil
+      - name: Its own checks
+        run: |
+          uname -m
+          git log -1 --oneline
+          bad=0
+          t() { echo "::group::$*"; "$@"; r=$?; echo "::endgroup::"; echo "RESULT $r: $*"; [ $r = 0 ] || bad=1; }
+          export PYTHONPATH=.
+          t python -B tests/macos_vm.py
+          t python -B tests/mac_host.py
+          t python -B tests/mac_update.py
+          [ -f tests/folder_dialog.py ] && t python -B -m unittest discover -s tests -p folder_dialog.py -v
+          t node tests/folded.mjs
+          t node tests/mac_connection.mjs
+          t swiftc -parse-as-library macos/Onboarding.swift tests/mac_setup.swift -o "$RUNNER_TEMP/a"
+          t "$RUNNER_TEMP/a"
+          t swiftc -parse-as-library macos/LocalUpdates.swift tests/mac_notices.swift -o "$RUNNER_TEMP/b"
+          t "$RUNNER_TEMP/b"
+          exit $bad
+        shell: bash --noprofile --norc {0}
