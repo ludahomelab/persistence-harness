@@ -337,9 +337,11 @@ class Program:
     def look(self) -> dict:
         """The open run. With two models in it, `beside` is the same of the other one."""
         seen = self._look("")
-        _, life = self._page("GET", "/api/life")
-        pair = life.get("pair") or {"members": [], "here": ""}
-        others = {one["run"]: self._look(one["run"]) for one in pair["members"] if one["run"] != pair["here"]}
+        # (from the list of runs: /api/life tells only a browser of a pair)
+        _, runs = self._page("GET", "/api/runs")
+        pair = next((row["pair"] for row in runs["runs"] if row["open"] and row.get("pair")), {"members": []})
+        both = {one["run"]: self._look(one["run"]) for one in pair["members"]}
+        others = {number: one for number, one in both.items() if one["run"] != seen["run"]}
         self._beside = [{"run": number, "for_run": one["run"]} for number, one in others.items()]
         return {**seen, "beside": [*others.values()]}
 

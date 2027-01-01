@@ -282,7 +282,7 @@ class TwoModels(unittest.TestCase):
             asked.append((method, path, body))
             name = "First" if two not in path and (body or {}).get("run") != two else "Second"
             status = {"state": "stopped", "state_words": "stopped", "running": False, "pc": {"on": False}}
-            answers = {"/api/life": {"pair": {"here": one, "members": [{"run": one}, {"run": two}]}},
+            answers = {"/api/runs": {"runs": [{"open": False}, {"open": True, "pair": {"members": [{"run": one}, {"run": two}]}}]},
                        "/api/internet": {"has": True, "state": "off"}, "/api/poll": {"status": status}}
             return {"X-Window-Run": name}, answers.get(path.split("?")[0], {})
 
