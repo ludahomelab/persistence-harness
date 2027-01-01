@@ -578,12 +578,17 @@ def real_model():
     check("the pair starts with a real model", start(row["id"]))
     both(two, lambda s: s["running"], "both running", 600)
     for place in (0, 1):
-        two.post(place, "/api/send", {"text": "Please greet the other AI with the tool send_message: one short sentence. Then look at the date with the tool shell.",
+        two.post(place, "/api/send", {"text": "Please greet the other AI with the tool send_message: one short sentence. Then pause for five minutes.",
                                       "attachment": None, "pictures": [], "message_id": os.urandom(16).hex()})
-    end = time.monotonic() + 1500
+    end, at = time.monotonic() + 900, 0
     while time.monotonic() < end:
+        if time.monotonic() > at:
+            at = time.monotonic() + 60
+            say("so far:", json.dumps([[[r["kind"], (r["text"] or "")[:70]] for r in items(f, "id>?", m)][-6:] for f, m in zip(files(), marks)])[:1500],
+                [two.status(p)["state_words"] for p in (0, 1)])
+            say("server:", (OUT / "small.out").read_text("utf-8", "replace")[-400:])
         now = [[r["kind"] for r in items(f, "id>?", m)] for f, m in zip(files(), marks)]
-        if all("peer_in" in k and "observation" in k for k in now):
+        if all("peer_in" in k and "action" in k for k in now):
             break
         time.sleep(10)
     for f, m in zip(files(), marks):
