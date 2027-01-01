@@ -189,8 +189,8 @@ class Two:
     """The open run and the other one of its pair."""
 
     def __init__(self):
-        pair = page.get("/api/life")["pair"]
-        self.pair, self.here = pair, pair["here"]
+        pair = next(row["pair"] for row in listing()["runs"] if row["open"])
+        self.pair, self.here = pair, None
         self.ids = [one["run"] for one in pair["members"]]
         self.names = {}
 
@@ -268,7 +268,7 @@ def make_pair():
     row = next(r for r in listing()["runs"] if r["name"] == "Two")
     say("pair:", json.dumps(page.get("/api/runs/one", id=row["id"]).get("problems")), json.dumps(row)[:600])
     check("a run with two models starts", start(row["id"]))
-    two = PAIR["two"] = until("the pair's page", lambda: page.get("/api/life").get("pair") and Two(), 120)
+    two = PAIR["two"] = until("the pair's page", Two, 120)
     say("pair told:", json.dumps(two.pair))
     both(two, lambda s: s["running"], "both running")
     say("machines on:", len(machines()))
