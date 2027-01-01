@@ -68,7 +68,9 @@ def main():
     now = until("the code", lambda: (c := page.get("/api/peer")["connection"]) and c["state"] == "asked" and c, 60)
     page.post("/api/peer/approve", {"id": now["id"], "code": now["code"]})
     until("open", lambda: far.work() and far.row["state"] == "open", 60)
-    tell([["BIG", {}]])
+    page.post("/api/power/stop", {})
+    until("stopped", lambda: not status()["running"], 300)
+    page.post("/api/power/start", {})
     until("the tools", lambda: page.get("/api/peer")["connection"]["offered"], 200)
     far.say("Five old herons from before the update.")
     until("waiting", lambda: items(file, "kind='wake' AND text LIKE '%other AI: 1 text not read%'"), 120)
@@ -118,6 +120,9 @@ try:
     main()
 except BaseException:
     check("to the end", False, traceback.format_exc())
+    for file in DATA.rglob("life.db"):
+        say(file.parent.parent.name, json.dumps([[r["kind"], (r["text"] or "")[:200]] for r in items(file)[-25:]]))
+    print((live.OUT / "puppet.log").read_text("utf-8")[-3000:])
     for log in sorted((DATA / "logs").glob("*")):
         print("----", log.name, "\n", log.read_text("utf-8", "replace")[-3000:])
 finally:

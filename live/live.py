@@ -399,7 +399,11 @@ def linked():
     fars = PAIR["fars"] = [Far("first"), Far("second")]
     for place in (0, 1):
         connect(place, fars[place])
-        two.tell(place, [["BIG", {}]])
+        two.post(place, "/api/power/stop", {})
+    both(two, lambda s: not s["running"], "both stopped")
+    for place in (0, 1):
+        two.post(place, "/api/power/start")
+    both(two, lambda s: s["running"], "both running with their Links")
     until("the tools of both", lambda: all(two.get(p, "/api/peer")["connection"]["offered"] for p in (0, 1)), 300)
     check("each of the two can have its own Link, from its own page", True)
     marks = [newest(f) for f in found]
