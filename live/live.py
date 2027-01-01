@@ -635,6 +635,10 @@ def main():
             raise
         except Exception:
             check(part.__name__, False, traceback.format_exc())
+            for file in PAIR.get("files", []):
+                say("last:", json.dumps([[r["kind"], (r["text"] or "")[:400]] for r in items(file)[-14:]]))
+            if part not in (training, in_a_browser, wall, at_night) and "--on" not in sys.argv:
+                break
             if QUICK and part not in (training, in_a_browser):
                 break
 

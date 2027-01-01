@@ -37,8 +37,8 @@ def decide(body):
         if not tools:
             return "", "Yes. A new context can begin.", []
     since = messages[max((n for n, m in enumerate(messages) if m["role"] == "assistant"), default=-1) + 1:]
-    if "read_mail" in tools and re.search(r"mail: \d+ (new|unread)", "\n".join(words(m) for m in since)):
-        return "There is a message.", "", [("read_mail", {})]
+    if "shell" in tools and re.search(r"post: \d+ unread", "\n".join(words(m) for m in since)):
+        return "There is a message.", "", [("shell", {"command": "for n in $(post | awk '$NF==\"new\"{print $1}'); do post read $n; done"})]
     told = "\n".join(words(m) for m in messages if m["role"] not in ("assistant", "system")[:1])
     for number, given in DO.findall(told):
         try:
