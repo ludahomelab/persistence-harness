@@ -627,7 +627,7 @@ def main():
     python = str(ROOT / ".venv/Scripts/python.exe")
     PUPPET[0] = subprocess.Popen([python, "-B", str(ROOT / "live/puppet.py"), str(PORT), str(OUT / "puppet.log")], creationflags=0x08000000 | 0x200,
                      stdout=open(OUT / "puppet.out", "w"), stderr=subprocess.STDOUT)
-    for part in [one for one in PARTS["all"] if one is not real_model] if not QUICK else [one for one in PARTS["all"] if one is not second_computer]:
+    for part in [one for one in NIGHT] if not QUICK else [one for one in PARTS["all"] if one is not second_computer]:
         say("=====", part.__name__)
         try:
             part()
@@ -645,6 +645,8 @@ def main():
 
 PARTS = {"setup": [setup, second_computer]}
 PARTS["all"] = [*PARTS["setup"], make_pair, own_computers, writing, wall, linked, in_a_browser, training, emergency, gentle, at_night, in_turns, real_model, the_end]
+
+NIGHT = [setup, second_computer, make_pair, own_computers, gentle, at_night, in_turns, the_end]
 
 if __name__ == "__main__":
     try:
