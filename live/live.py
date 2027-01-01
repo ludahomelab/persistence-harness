@@ -614,6 +614,8 @@ def main():
             raise
         except Exception:
             check(part.__name__, False, traceback.format_exc())
+            if QUICK and part not in (training, in_a_browser):
+                break
 
 
 PARTS = {"setup": [setup, second_computer]}
