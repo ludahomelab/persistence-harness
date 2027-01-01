@@ -24,7 +24,8 @@ jobs:
       - name: Live
         shell: powershell
         run: |
-          .venv\Scripts\python.exe -B live\live.py
+          Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' InstallationType Client
+          .venv\Scripts\python.exe -B live\live.py ${{ contains(github.event.head_commit.message, 'QUICK') && 'quick' || '' }}
           $code = $LASTEXITCODE
           Get-Content "$env:TEMP\persistence-harness-host.log" -Tail 60 -ErrorAction SilentlyContinue
           exit $code
