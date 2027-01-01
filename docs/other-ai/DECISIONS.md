@@ -108,4 +108,5 @@ Each one: what was chosen, and why. The rules it had to keep are the owner's.
     original calls the channel between two models in one run "peer" in a run's archive and state. What comes
     through a relay is called "link" there instead (`link_in`, `link_out`, and the source `link`), so neither
     is ever taken for the other. The modules are still called `harness/peer*.py`. Runs from before that are
-    not converted: `harness/link_before.py` tells their texts apart and lets go of their marks.
+    not converted: `harness/link_before.py` tells their texts apart, and what was not read or not sent yet
+    then goes on under the new names.
