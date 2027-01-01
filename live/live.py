@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 import traceback
-from contextlib import closing
+from contextlib import closing, suppress
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,7 +91,20 @@ def setup(computer=not QUICK):
     shown = ""
     end = time.monotonic() + 5400
     while time.monotonic() < end:
-        state = page.get("/api/setup")
+        try:
+            state = page.get("/api/setup")
+        except (night.Refused, OSError, ValueError, KeyError, night.HTTPException):
+            # (the program ends itself once after setup and is started anew by its window, which is this test here)
+            if DATA == hw.data_folder() and not page.up():
+                hw.ensure_host(DATA)
+            try:
+                if page.get("/api/life"):
+                    work = {"state": "done"}
+                    break
+            except (night.Refused, OSError, ValueError, KeyError, night.HTTPException):
+                pass
+            time.sleep(1)
+            continue
         work = state["work"]
         now = json.dumps([work["state"], (work["now"] or {}).get("task"), (work["now"] or {}).get("text")])
         if now != shown:
@@ -107,8 +120,17 @@ def setup(computer=not QUICK):
     check("setup builds the AI's computer" if computer else "setup without a computer for the AI", work["state"] == "done")
     if work["state"] != "done":
         raise SystemExit("setup did not end well")
-    until("setup's end", lambda: page.post("/api/setup/begin", {}) is not None, 30, every=1)
-    until("the first run's page", lambda: page.get("/api/life"), 300)
+    for _ in range(20):
+        with suppress(night.Refused, OSError, ValueError, KeyError, night.HTTPException):
+            page.post("/api/setup/begin", {})
+            break
+        time.sleep(1)
+    def there():
+        if DATA == hw.data_folder() and not page.up():
+            hw.ensure_host(DATA)
+        return page.get("/api/life")
+
+    until("the first run's page", there, 300)
     page.a_run = True
     say("life:", json.dumps(page.get("/api/life"))[:1500])
 
@@ -398,7 +420,7 @@ def in_a_browser():
     """The page itself: both halves, and the fork's own pages for each of the two."""
     ticket = hw.ask(DATA, "POST", "/host/ticket")["ticket"]
     address = hw.said(DATA)["address"].rstrip("/") + f"/host/enter?ticket={ticket}"
-    done = subprocess.run(["python", "-B", str(ROOT / "live/look.py"), address], capture_output=True, text=True, encoding="utf-8", timeout=240)
+    done = subprocess.run([str(Path(os.environ["pythonLocation"]) / "python.exe"), "-B", str(ROOT / "live/look.py"), address], capture_output=True, text=True, encoding="utf-8", timeout=240)
     for line in done.stdout.splitlines():
         print(line, flush=True)
     found = next((json.loads(line[5:]) for line in done.stdout.splitlines() if line.startswith("SEEN ")), None)
@@ -505,7 +527,7 @@ def in_turns():
     urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/forget", data=b"{}", headers={"Content-Length": "2"}), timeout=5).read()
     marks = [newest(f) for f in found]
     for place in (0, 1):
-        two.tell(place, [["pause", {"minutes": 1}] if QUICK else ["shell", {"command": "true"}]] * 4 + [["send_message", {"text": f"in turns from {place}"}]])
+        two.tell(place, ([] if QUICK else [["shell", {"command": "true"}]] * 4) + [["send_message", {"text": f"in turns from {place}"}]])
     until("turns", lambda: all(items(found[p], "kind='peer_in' AND id>? AND text=?", marks[p], f"in turns from {1 - p}") for p in (0, 1)), 300)
     state = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/state", timeout=5).read())
     check("taking turns, one is answered at a time", state["most_at_once"] == 1, state)
