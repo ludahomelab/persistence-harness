@@ -191,12 +191,13 @@ def _carried_peers(db: sqlite3.Connection, s: Any, prev: Any, room: int,
         return None, []
     no = prev["no"]
     rows = db.execute("SELECT id, ts, kind, text FROM items WHERE context_no=? AND kind IN (?,?) "
+                      "AND json_extract(meta, '$.connection') IS NOT NULL "
                       "AND ts>=? ORDER BY id", (no, A.PEER_IN, A.PEER_OUT, prev["ended_ts"]
                                                 - float(s.carry_mail_hours) * 3600)).fetchall()
     if not rows:
         return None, []
     row = db.execute("SELECT value FROM state WHERE key=?", (peer_messages.UNSENT,)).fetchone()
-    left = {one["item"] for one in json.loads(row[0])} if row and row[0] else set()
+    left = {one["item"] for one in json.loads(row[0]) or []} if row and row[0] else set()
     for (text,) in db.execute("SELECT text FROM items WHERE context_no=? AND kind=? AND source=? "
                               "AND id>?", (no, A.SYSTEM, A.HARNESS, rows[0][0])):
         if m := peer_messages.NOT_SENT_RECORD.fullmatch(text):

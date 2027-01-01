@@ -38,5 +38,6 @@ jobs:
         shell: bash
         run: |
           node tests/folded.mjs
+          node tests/local_context.mjs
           node tests/mac_connection.mjs
           .venv/Scripts/python.exe -B tests/release_tree.py

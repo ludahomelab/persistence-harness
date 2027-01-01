@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from . import archive as A
-from . import peer_messages
+from . import link_before, peer_messages
 from .archive import Item
 from .journal import JournalEntry
 from .naming import ENTRY_CUT_OFF, SAVED, Saved, canonical, tool
@@ -219,9 +219,9 @@ def describe_source(item: Item, notes_path: str = NOTES_PATH, fixed: bool = Fals
         return READ_MAIL_SHOWN
     if item.kind == A.NOTE_EDIT and item.meta.get("via") in OUTSIDE_NOTE_CHANGES:
         return f"a version of {notes_path} changed from outside"
-    if item.source == A.LINK:
+    if item.source == A.LINK or link_before.of_before(item):
         return "a text from another AI, in another harness"
-    if item.kind == A.LINK_OUT:
+    if item.kind == A.LINK_OUT or link_before.sent_before(item):
         return "you sent this to another AI"
     if item.source == A.WEB:
         return f"you read this at {item.origin}" if item.origin else "you read this on a web page"
@@ -390,11 +390,14 @@ _CLOCK = re.compile(
     rf"(?:\nalarms: (?:none set|[1-9][0-9]* set, next due {_TIME}(?::[0-9]{{2}})?{_ZONE}))?"
     r"(?=\n|\Z)", re.MULTILINE
 )
+_TIME_ALONE = re.compile(rf"\[time: {_TIME}{_ZONE}\]")  # (waiting._clock_lines: a text of its own)
 
 
 def clock_parts(text: str) -> tuple[str, str, str]:
     """Only fixed clock fields can be system text. History, alarm names,
     watch labels, notices and correspondence may contain arbitrary words."""
+    if _TIME_ALONE.fullmatch(text):
+        return "", text, ""
     match = _CLOCK.search(text)
     if not match:
         return text, "", ""
@@ -403,6 +406,8 @@ def clock_parts(text: str) -> tuple[str, str, str]:
 
 def mark_event(text: str) -> str:
     """Identify an automatic time block on transports that require a user turn."""
+    if _TIME_ALONE.fullmatch(text):
+        return "[automatic event]\n" + text
     return _CLOCK.sub(lambda m: "[automatic event]\n" + m[0], text, count=1)
 
 

@@ -25,7 +25,7 @@ from unittest.mock import patch
 
 import certifi
 
-from harness import peer_store, power
+from harness import peer_store, place, power
 from harness.peer_transport import RelayTransport, Unreachable
 from vm import egress_proxy
 from vm.relay_wall import RelayWall
@@ -251,6 +251,17 @@ class TheModelsServer(unittest.TestCase):
             self.assertNotIn("model's server", no.exception.shown)
             self.assertIn("cannot be reached from here", no.exception.shown)
         rule.check_name("example.org")
+
+    def test_the_second_computer_has_a_record_of_its_own(self):
+        """Two models on one PC (app/second_machine.py): each computer's filter reads the start of its own run."""
+        second = self.machine.parent / place.SECOND_MACHINE
+        other = RelayWall(None, self.look_up, start=second / egress_proxy.START_FILE)
+        begin(self.machine, "https://one.example.com/v1")
+        begin(second, "https://two.example.com/v1")
+        for wall, own, others in ((self.wall, "one", "two"), (other, "two", "one")):
+            wall.ready()
+            self.assertEqual(wall.hosts, {f"{own}.example.com"})
+            self.assertFalse(wall.is_name(f"{others}.example.com"))
 
     def test_one_given_as_a_number(self):
         begin(self.machine, "http://93.184.216.34:8000/v1")

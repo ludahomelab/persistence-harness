@@ -22,6 +22,7 @@ from . import (
     checkpoint_load,
     clear_stop,
     context_takeup,
+    link_before,
     machine_start,
     mailbox,
     model_takeup,
@@ -683,6 +684,7 @@ class Harness(Turnover, Replies, CloudHold, Outages, Actions, Waiting, StateKeep
         if posted:
             self._log(f"messages of the model's recorded before the stop were put in the outbox: "
                       f"items {', '.join(map(str, posted))}")
+        link_before.let_go(self.store)
         peer_messages.at_start(self.s.data_dir.parent, self.archive, self._log)
         self.health.tick(force=True)
         context_takeup.begin(self)

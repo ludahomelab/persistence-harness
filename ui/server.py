@@ -130,7 +130,8 @@ STATIC_FILES = {
 # The files of the Live view, in their order: second.js holds them once more, for the other of two models.
 LIVE_SCRIPTS = (
     "base", "change", "stream", "steps", "marks", "writing", "state", "screen", "messages", "composer", "files", "commands",
-    "power", "history", "health", "statistics", "storage", "automation", "checkpoints", "microphone", "reload", "app",
+    "power", "history", "health", "statistics", "storage", "automation", "checkpoints", "microphone", "reload", "peer",
+    "training", "lessons", "app",
 )
 LIVE_SCRIPTS_HERE = "// [[the files of the Live view]]"
 
@@ -395,8 +396,7 @@ class WindowServer(ThreadingHTTPServer):
         self._life = life
         self.backup_check = storage.BackupCheck(life)
         self.training = training.Training(life)
-        self.peer = life.peer_keeper = peer.Keeper(life)
-        self.peer.start()
+        self.peer = life.peer_keeper = self._keeper(life)
         self.lessons = lessons.LessonFinding(life, self._run_locks, self._being_started)
         self._begun = False
         self.preparing: set[Handler] = set()
@@ -757,13 +757,29 @@ class WindowServer(ThreadingHTTPServer):
             return binding[0]
         return None
 
+    def _keeper(self, life) -> peer.Keeper:
+        made = peer.Keeper(life)
+        made.start()
+        return made
+
+    def _end_keeper(self) -> None:
+        self.peer.close()
+
     def _run_locks(self) -> list[Path]:
         """Of every run in the list, also of one that is not shown."""
-        found = self.runs.registry.listed() if self.runs else []
+        runs = self.shown.runs
+        found = runs.registry.listed() if runs else []
         return [one.folder / "data" / "harness.lock" for one in found]
 
     def _being_started(self) -> bool:
-        return bool(self.runs and self.runs.starting and self.runs.starting.working)
+        runs = self.shown.runs
+        return bool(runs and runs.starting and runs.starting.working)
+
+    def end_lessons(self, wait: float = 0) -> None:
+        """Before a model starts or stops: of the open run and of the other one of its pair."""
+        for one in (self.shown, self.shown.beside):
+            if one:
+                one.lessons.interrupt(lessons.STOPPED, wait)
 
     def owner_run(self, request: Handler) -> bool:
         """For what the owner may write beside a run (bookmarks, the last backup check): only a
@@ -798,7 +814,7 @@ class WindowServer(ThreadingHTTPServer):
         super().server_close()
         self._close_checkpoints()
         self.training.close()
-        self.peer.close()
+        self._end_keeper()
         self.lessons.close()
         self.access.close()
         if self.automation:
@@ -1354,7 +1370,7 @@ class Handler(BaseHTTPRequestHandler):
                 given = {name: values[0] for name, values in body.items()}
                 return self._json(found.read(path, given))
             if path == runs.START:
-                self.server.lessons.interrupt(lessons.STOPPED)
+                self.server.end_lessons()
             return self._json(found.write(path, body), 202 if path == runs.START else 200)
         except runs.Refused as refused:
             return self._json(refused.answer, refused.status)
@@ -2248,7 +2264,7 @@ class Handler(BaseHTTPRequestHandler):
                 runs.startable(self.server.shown)
             if path in ENDS_LESSONS:
                 wait = lessons.END_SECONDS if path == "/api/power/start" else 0
-                self.server.lessons.interrupt(lessons.STOPPED, wait)
+                self.server.end_lessons(wait)
             result = route(life, body)
             if path in identity.ALWAYS:
                 run_id = self.server.identity.known()

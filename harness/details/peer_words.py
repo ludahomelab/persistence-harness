@@ -1,4 +1,4 @@
-"""What another AI wrote (archive kind peer_in), in the training data of a run. It is never given as
+"""What another AI wrote (archive kinds link_in, and peer_in of a pair), in the training data of a run. It is never given as
 this model's own words: a part of a reply that repeats it is left out, whatever is chosen. Without the
 owner's choice it is also left out wherever the model was shown it."""
 
@@ -8,7 +8,9 @@ import sqlite3
 from typing import Any
 
 from .. import archive as A
-from .training import OwnMessages
+from .. import wake
+from ..naming import canonical
+from .training import _CHANNEL, OwnMessages, of_the_channel
 
 NO_TEXT = "[a text from another AI was left out]"
 READ = "link_read"
@@ -21,10 +23,15 @@ class OtherAI(OwnMessages):
     def of_result(self, name: str | None, given: dict | None, text: str) -> str:
         if name == READ and text.startswith("[text from the other AI"):
             return f"{text.partition(chr(10))[0]}\n{NO_TEXT}"
-        return self.left_out(text)
+        return self.of_line(text) if name and canonical(name) == "pause" else self.left_out(text)
 
     def of_line(self, text: str) -> str:
-        return self.left_out(text)
+        """Those of the other model of a pair stand with the time line itself: cut by their form, as
+        a very short one could not be told apart by its words."""
+        shown, mail = wake.split_mail(text)
+        owners, others = of_the_channel(mail)
+        cut = "\n\n".join(f"{found[0]}\n{NO_TEXT}" for found in _CHANNEL.finditer(others))
+        return "\n\n".join(filter(None, (self.left_out(shown), self.left_out(owners), cut)))
 
     def repeated_in(self, block: dict) -> bool:
         """Whether a part of the model's own reply holds a row of the other AI's words."""
@@ -71,6 +78,7 @@ class Both:
 
 def of(db: sqlite3.Connection) -> OtherAI | None:
     """None for a run without any: nothing of it is changed then."""
-    rows = db.execute("SELECT id, text FROM items WHERE kind=?", (A.LINK_IN,)).fetchall()
+    kinds = (A.LINK_IN, A.PEER_IN)
+    rows = db.execute("SELECT id, text FROM items WHERE kind IN (?,?)", kinds).fetchall()
     texts = [(row[0], row[1]) for row in rows if type(row[1]) is str]
     return OtherAI(texts) if texts else None

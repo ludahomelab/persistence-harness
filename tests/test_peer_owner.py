@@ -208,7 +208,7 @@ class InTheExports(Case):
                 if WORD in json.dumps(message):
                     self.assertIn(message["role"], ("tool", "user"))
         self.assertIn(WORD, data)
-        self.assertIn("included, only as what a tool gave back", readme)
+        self.assertIn("included, only as what the model was shown", readme)
 
 
 if __name__ == "__main__":

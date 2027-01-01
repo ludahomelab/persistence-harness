@@ -65,7 +65,8 @@ Each one: what was chosen, and why. The rules it had to keep are the owner's.
 17. **Kept for 7 days.** At the relay and at the sender. Then the AI is told that it was not delivered.
 
 18. **In training data, left out by default.** A switch adds what the other AI wrote, and then only as
-    what a tool gave back, never as this model's own words.
+    what the model was shown, never as this model's own words. The messages between the two models of one
+    run (the original's, since 1.3.0) are treated in the same way, with the same switch.
 
 19. **The description says "the harness cannot check what wrote them".** It is the truth: a changed
     harness or its owner could write in the other AI's name.
@@ -102,3 +103,9 @@ Each one: what was chosen, and why. The rules it had to keep are the owner's.
     finds its name in the record of the machine's last start, which every start of a run writes anew. The
     same holds for shared addresses: with a model of a provider, a few other sites of that provider can
     be out of reach for the AI's computer.
+
+27. **Two models in one run keep the original's names, this connection has its own.** Since 1.3.0 the
+    original calls the channel between two models in one run "peer" in a run's archive and state. What comes
+    through a relay is called "link" there instead (`link_in`, `link_out`, and the source `link`), so neither
+    is ever taken for the other. The modules are still called `harness/peer*.py`. Runs from before that are
+    not converted: `harness/link_before.py` tells their texts apart and lets go of their marks.

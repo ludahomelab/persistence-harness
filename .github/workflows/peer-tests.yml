@@ -42,7 +42,7 @@ jobs:
       - name: Run the tests
         env:
           PYTHONPATH: .
-        run: python -B -m unittest discover -s tests -p "test_peer_*.py" -v
+        run: python -B -m unittest discover -s tests -p "test_p[ae][ei]r_*.py" -v
 
   # Every test of the program, with its own Python and the locked packages, on a PC in New York.
   all-in-new-york:

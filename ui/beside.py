@@ -13,9 +13,11 @@ from . import (
     bookmarks,
     checkpoints,
     identity,
+    lessons,
     machine,
     statistics,
     storage,
+    training,
 )
 from .server import (
     ALLOW_ROUTE,
@@ -51,6 +53,9 @@ OF_ONE_RUN = frozenset(
         ALLOW_ROUTE,
         APPROVAL_ROUTE,
         EXPORT_ROUTE,
+        *training.ROUTES,
+        *lessons.READS,
+        *lessons.WRITES,
     )
 )
 
@@ -79,11 +84,18 @@ class Beside(WindowServer):
     _ended = False
 
     def __init__(self, life, opened: WindowServer, run_id: str):
-        super().__init__(life, port=0, handover="staged")
         self.opened, self.run_id = opened, run_id
+        super().__init__(life, port=0, handover="staged")
         for name in _SHARED:
             setattr(self, name, getattr(opened, name))
         life._track_command = opened.transition.track
+
+    def _keeper(self, life):
+        """The one of the open run goes to the relays for every connection of this PC."""
+        return self.opened.peer
+
+    def _end_keeper(self) -> None:
+        pass
 
     @property
     def shown(self) -> WindowServer:

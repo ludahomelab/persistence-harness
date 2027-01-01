@@ -206,7 +206,7 @@ class WhatStays(unittest.TestCase):
         plan = SimpleNamespace(copies=(), file=None, engine="llama", nemo=False, strata=False,
                                wanted=lambda _tools: [], engine_folder=lambda _parts: self.home)
         self.of._review = lambda _ask: SimpleNamespace(plan=plan)
-        self.assertEqual(self.of._left_by({"ask": {}}, engine=False), set())
+        self.assertEqual(self.of._left_by({"ask": {}}, ready=False), set())
         self.assertEqual({one.parent for one in self.of._left_by({"ask": {}})}, {self.home})
 
 

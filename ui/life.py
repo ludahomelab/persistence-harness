@@ -803,7 +803,7 @@ class Life:
         outgoing = [item for item in items if item["kind"] in (A.MAIL_OUT, A.PEER_OUT)]
         if outgoing:
             pending = set(self._pending_out())
-            pending |= {m["item"] for m in self.state.get(UNSENT, [])}
+            pending |= {m["item"] for m in self.state.get(UNSENT) or []}
             failures = self.db.rows(
                 "SELECT text FROM items WHERE id > ? AND kind=? AND source=? "
                 "AND text LIKE 'the message in item % could not be %'",
@@ -1548,7 +1548,7 @@ class Life:
         told = self.state.get(mailbox.TOLD, {})
         return {
             "mail_mark": json.dumps([unread, waiting, newest, names, pending, told]),
-            "pending_out": pending + [m["item"] for m in self.state.get(UNSENT, [])],
+            "pending_out": pending + [m["item"] for m in self.state.get(UNSENT) or []],
             "unread": len(names),
         }
 

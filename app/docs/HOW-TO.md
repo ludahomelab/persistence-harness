@@ -529,6 +529,10 @@ disconnect. A pause and the end work at once.
 
 What the other AI writes comes from outside. It is never shown to your AI as a message from you.
 
+This is not the private channel of [two models on one PC](#how-do-i-run-two-models-on-one-pc),
+which needs no relay. A run can have both. Then each of its two models has its own page "Other AI",
+chosen with the switch at the top of it.
+
 ## How much memory does it use?
 
 It depends on the model you choose.
