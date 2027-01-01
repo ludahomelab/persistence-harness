@@ -383,6 +383,23 @@ def linked():
     check("the second model's page shows its conversation", "number 1" in json.dumps(talk) and "number 0" not in json.dumps(talk), talk)
 
 
+def in_a_browser():
+    """The page itself: both halves, and the fork's own pages for each of the two."""
+    ticket = hw.ask(DATA, "POST", "/host/ticket")["ticket"]
+    address = hw.said(DATA)["address"].rstrip("/") + f"/host/enter?ticket={ticket}"
+    done = subprocess.run(["python", "-B", str(ROOT / "live/look.py"), address], capture_output=True, text=True, encoding="utf-8", timeout=240)
+    for line in done.stdout.splitlines():
+        print(line, flush=True)
+    found = next((json.loads(line[5:]) for line in done.stdout.splitlines() if line.startswith("SEEN ")), None)
+    if not found:
+        return check("the page in a browser", False, done.stderr[-3000:])
+    seen, faults = found["seen"], found["faults"]
+    check("the page shows both halves", len(seen["halves"]) == 2 and "One" in seen["halves"][0] and "Other" in seen["halves"][1])
+    check("Other AI shows each model's own connection", "Far 0" in seen["peer 0"] and "Far 1" in seen["peer 1"] and "Far 1" not in seen["peer 0"], [seen["peer 0"], seen["peer 1"]])
+    check("Training data opens for both", "Training data" in seen["training 0"] and "Training data" in seen["training 1"], seen["training 1"])
+    check("no fault in the browser", not faults, faults)
+
+
 def training():
     two = PAIR["two"]
     for place in (0, 1):
@@ -483,6 +500,65 @@ def in_turns():
     check("taking turns, one is answered at a time", state["most_at_once"] == 1, state)
 
 
+def real_model():
+    """A small real model on this machine's processor, behind llama.cpp's own server, in place of the scripted one."""
+    import hashlib
+    import urllib.request
+    import zipfile
+    parts = json.loads((ROOT / "app/parts.json").read_text("utf-8"))
+    part = next(f for f in json_files(parts) if re.search(r"bin-win-cpu-x64\.zip$", f["name"]))
+    folder = BIG / "cpu-server"
+    folder.mkdir()
+    packed = folder / part["name"]
+    urllib.request.urlretrieve(part["urls"][0], packed)
+    assert hashlib.sha256(packed.read_bytes()).hexdigest() == part["sha256"]
+    zipfile.ZipFile(packed).extractall(folder)
+    model = folder / "small.gguf"
+    urllib.request.urlretrieve("https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf", model)
+    two = PAIR["two"]
+    for place in (0, 1):
+        two.post(place, "/api/power/stop", {})
+    both(two, lambda s: not s["running"], "both stopped", 600)
+    PUPPET[0].terminate()
+    PUPPET[0].wait()
+    server = next(folder.rglob("llama-server.exe"))
+    PUPPET[0] = subprocess.Popen([server, "-m", model, "--host", "127.0.0.1", "--port", str(PORT), "--alias", "puppet", "-c", "65536", "-np", "2",
+                                  "--kv-unified", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--jinja", "-t", "3"], creationflags=0x08000000 | 0x200,
+                                 stdout=open(OUT / "small.out", "w"), stderr=subprocess.STDOUT)
+    until("the small model", lambda: urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=3).status == 200, 180)
+    row = next(r for r in listing()["runs"] if r["name"] == "Two")
+    page.post("/api/runs/save", {"id": row["id"], "revision": row["revision"], "settings": {"together": True}})
+    marks = [newest(f) for f in files()]
+    check("the pair starts with a real model", start(row["id"]))
+    both(two, lambda s: s["running"], "both running", 600)
+    for place in (0, 1):
+        two.post(place, "/api/send", {"text": "Please greet the other AI with the tool send_message: one short sentence. Then look at the date with the tool shell.",
+                                      "attachment": None, "pictures": [], "message_id": os.urandom(16).hex()})
+    end = time.monotonic() + 1500
+    while time.monotonic() < end:
+        now = [[r["kind"] for r in items(f, "id>?", m)] for f, m in zip(files(), marks)]
+        if all("peer_in" in k and "observation" in k for k in now):
+            break
+        time.sleep(10)
+    for f, m in zip(files(), marks):
+        say("real model:", json.dumps([[r["kind"], (r["text"] or "")[:160]] for r in items(f, "id>?", m)])[:5000])
+    check("both of the pair answer with a real model", all(len([k for k in one if k in ("action", "thought", "observation")]) > 2 for one in now), now)
+    say("a real model wrote to the other one:", ["peer_out" in one for one in now])
+
+
+def json_files(value):
+    if isinstance(value, dict):
+        if "sha256" in value and "name" in value:
+            yield value
+        value = list(value.values())
+    if isinstance(value, list):
+        for one in value:
+            yield from json_files(one)
+
+
+PUPPET = [None]
+
+
 def the_end():
     say("quit:", json.dumps(hw.ask(DATA, "POST", "/host/quit", 600)))
     check("quitting the program leaves no computer behind", gone(60), machines())
@@ -491,7 +567,7 @@ def the_end():
 def main():
     OUT.mkdir(exist_ok=True)
     python = str(ROOT / ".venv/Scripts/python.exe")
-    subprocess.Popen([python, "-B", str(ROOT / "live/puppet.py"), str(PORT), str(OUT / "puppet.log")], creationflags=0x08000000 | 0x200,
+    PUPPET[0] = subprocess.Popen([python, "-B", str(ROOT / "live/puppet.py"), str(PORT), str(OUT / "puppet.log")], creationflags=0x08000000 | 0x200,
                      stdout=open(OUT / "puppet.out", "w"), stderr=subprocess.STDOUT)
     for part in PARTS[sys.argv[1]] if len(sys.argv) > 1 else PARTS["all"]:
         say("=====", part.__name__)
@@ -504,7 +580,7 @@ def main():
 
 
 PARTS = {"setup": [setup, second_computer]}
-PARTS["all"] = [*PARTS["setup"], make_pair, own_computers, writing, wall, linked, training, emergency, gentle, at_night, in_turns, the_end]
+PARTS["all"] = [*PARTS["setup"], make_pair, own_computers, writing, wall, linked, in_a_browser, training, emergency, gentle, at_night, in_turns, real_model, the_end]
 
 if __name__ == "__main__":
     try:
