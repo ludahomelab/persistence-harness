@@ -51,6 +51,10 @@ class Page(night.Program):
 
     def get(self, path, **query):
         from urllib.parse import urlencode
+
+        from ui.identity import bound_read
+        if self.a_run and bound_read(path) and "run" not in query:
+            query["run"] = self._page("GET", "/api/internet")[0].get("X-Window-Run") or ""
         return self._page("GET", f"{path}?{urlencode(query)}".rstrip("?"))[1]
 
     def post(self, path, body=None):
@@ -199,7 +203,7 @@ class Two:
         return {} if key == self.here else {"run": key}
 
     def get(self, place, path, **query):
-        return page.get(path, **self.of(place), **query)
+        return page.get(path, **self.of(place), **self.named(place), **query)
 
     def post(self, place, path, body=None):
         return page.post(path, {**(body or {}), **self.of(place), **self.named(place)})
