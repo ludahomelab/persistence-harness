@@ -220,19 +220,20 @@ class ARunFromBefore(unittest.TestCase):
         run.store.set("peer_offered", "c1")
         run.store.set("peer_unread", [])
 
-    def test_its_marks_are_let_go_of_and_no_others(self):
-        run = self.run_
+    def test_its_marks_go_on_under_links_names_and_no_others(self):
+        run, left = self.run_, [{"to": "c1", "mid": "m2", "item": self.sent}]
         run.store.set("peer_taken", None)
-        for left in (None, [{"to": "c1", "mid": "m2", "item": self.sent}]):
-            run.store.set("peer_offered", None)
-            run.store.set("peer_unsent", left)
-            link_before.let_go(run.store)
-            peer_messages.at_start(run.folder, run.archive, self.fail)
-            self.assertIsNone(run.store.get("peer_unsent"))
+        run.store.set("peer_unsent", left)
+        run.store.set("peer_unread", [self.came])
+        link_before.rename_marks(run.store)
+        peer_messages.at_start(run.folder, run.archive, self.fail)
+        now = {key: run.store.get(key) for key in (peer.UNSENT, peer.TAKEN, peer.UNREAD, peer.OFFERED, "peer_unsent", "peer_unread")}
+        self.assertEqual(now, {peer.UNSENT: left, peer.TAKEN: None, peer.UNREAD: [self.came], peer.OFFERED: "c1",
+                               "peer_unsent": None, "peer_unread": None})
         mark = [{"item": 1, "ts": 1.0, "connection": "c", "message": "m"}]
         run.store.set("peer_unsent", mark)
-        link_before.let_go(run.store)
-        self.assertEqual(run.store.get("peer_unsent"), mark)
+        link_before.rename_marks(run.store)
+        self.assertEqual((run.store.get("peer_unsent"), run.store.get(peer.UNSENT)), (mark, left))
 
     def test_what_came_from_outside_still_says_so(self):
         label = lambda item: wake.describe_source(self.run_.archive.get(item))  # noqa: E731

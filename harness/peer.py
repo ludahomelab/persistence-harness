@@ -26,7 +26,7 @@ import threading
 import time
 
 from . import archive as A
-from . import peer_store
+from . import link_before, peer_store
 from .peer_crypt import NotGenuine
 from .text import fmt_ts, one_line
 from .tools import MAX_ITEM_NUMBER, ToolResult, safe_text
@@ -377,7 +377,7 @@ class Peer:
         unread = [n for n in self.store.get(UNREAD, []) if n not in self._opened]
         if "item" in i:
             item = self.archive.get(int(i["item"]))
-            if item is None or item.kind != A.LINK_IN:
+            if item is None or item.kind != A.LINK_IN and not (item.kind == A.PEER_IN and link_before.of_before(item)):
                 return ToolResult(NOT_ONE.format(item=i["item"]), is_error=True)
         elif not unread:
             return ToolResult(NONE)

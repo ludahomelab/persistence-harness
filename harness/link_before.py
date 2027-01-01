@@ -2,7 +2,7 @@
 
 The fork called the texts of such a connection peer_in and peer_out, and its marks peer_unsent and so on. Since 1.3.0
 those names are the original program's, for two models in one run (peer_messages.py). Nothing of such a run is
-changed, as its archive never is: its texts are told apart by what they lack, and its marks are let go of."""
+changed in its archive: its texts are told apart by what they lack. Its marks go on under Link's own names."""
 
 from __future__ import annotations
 
@@ -22,9 +22,10 @@ def sent_before(item) -> bool:
     return item.kind == A.PEER_OUT and not item.meta.get("connection")
 
 
-def let_go(store) -> None:
-    """Before a run goes on. What was marked as still to be sent or noted then is not any more."""
+def rename_marks(store) -> None:
+    """Before a run goes on: what was not read or not sent yet then still is."""
     marks = ",".join("?" * len(_ONLY_THEN))
     if store.db.execute(f"SELECT 1 FROM state WHERE key IN ({marks}) LIMIT 1", _ONLY_THEN).fetchone():
         with store.tx():
-            store.db.executemany("DELETE FROM state WHERE key=?", [(key,) for key in _MARKS])
+            store.db.executemany("UPDATE OR REPLACE state SET key=? WHERE key=?",
+                                 [(key.replace("peer_", "link_"), key) for key in _MARKS])
