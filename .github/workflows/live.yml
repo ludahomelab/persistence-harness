@@ -4,36 +4,38 @@ on:
     branches: [claude/live-test-1.3.0]
 permissions:
   contents: read
+concurrency:
+  group: live
+  cancel-in-progress: true
 jobs:
-  probe:
+  live:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 300
     steps:
-      - name: What this machine is
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.14"}
+      - uses: actions/cache@v6
+        with:
+          path: downloads
+          key: runtime-${{ hashFiles('app/release/lock.txt') }}
+      - run: python app/release/runtime.py . downloads
+      - name: Live
         shell: powershell
         run: |
-          $ErrorActionPreference = 'Continue'
-          Get-CimInstance Win32_Processor | Format-List Name, NumberOfLogicalProcessors, VirtualizationFirmwareEnabled, VMMonitorModeExtensions
-          Get-CimInstance Win32_OperatingSystem | Format-List Caption, Version, TotalVisibleMemorySize
-          (Get-CimInstance Win32_ComputerSystem).HypervisorPresent
-          Get-PSDrive -PSProvider FileSystem | Format-Table
-          whoami; whoami /groups | Select-String 'Label|Administrators'
-          Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System | Format-List EnableLUA, ConsentPromptBehaviorAdmin
-          Get-Process explorer -ErrorAction SilentlyContinue | Format-Table Id, SessionId
-          "session $((Get-Process -Id $PID).SessionId)"
-          foreach ($f in 'HypervisorPlatform','VirtualMachinePlatform','Microsoft-Hyper-V-All') { Get-WindowsOptionalFeature -Online -FeatureName $f | Format-List FeatureName, State }
-          Test-Path C:\Windows\System32\WinHvPlatform.dll
-      - name: Ask the hypervisor itself
+          .venv\Scripts\python.exe -B live\live.py
+          $code = $LASTEXITCODE
+          Get-Content "$env:TEMP\persistence-harness-host.log" -Tail 60 -ErrorAction SilentlyContinue
+          exit $code
+      - if: always()
         shell: powershell
         run: |
-          Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class W { [DllImport("WinHvPlatform.dll")] public static extern int WHvGetCapability(int c, out long b, int s, out int w); [DllImport("WinHvPlatform.dll")] public static extern int WHvCreatePartition(out IntPtr p); [DllImport("WinHvPlatform.dll")] public static extern int WHvSetupPartition(IntPtr p); [DllImport("WinHvPlatform.dll")] public static extern int WHvSetPartitionProperty(IntPtr p, int code, ref int v, int size);}'
-          $b=0L; $w=0
-          try { "capability: {0:x} present {1}" -f [W]::WHvGetCapability(0,[ref]$b,8,[ref]$w), $b } catch { "$_" }
-          try { $p=[IntPtr]::Zero; "create {0:x}" -f [W]::WHvCreatePartition([ref]$p); $n=1; "cpus {0:x}" -f [W]::WHvSetPartitionProperty($p,0x1fff,[ref]$n,4); "setup {0:x}" -f [W]::WHvSetupPartition($p) } catch { "$_" }
-      - name: Start a shell window
-        shell: powershell
-        run: |
-          Start-Process explorer.exe; Start-Sleep 15
-          Add-Type 'using System; using System.Runtime.InteropServices; public static class S { [DllImport("user32.dll")] public static extern IntPtr GetShellWindow(); }'
-          "shell window: $([S]::GetShellWindow())"
-          Get-Process explorer | Format-Table Id, SessionId
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item "$env:TEMP\persistence-harness-host.log" out -ErrorAction SilentlyContinue
+          Get-ChildItem "$env:LOCALAPPDATA\Persistence Harness\host" -File -ErrorAction SilentlyContinue | Where-Object Length -lt 2MB | Copy-Item -Destination out
+          Get-ChildItem D:\live -Recurse -Include *.log -File -ErrorAction SilentlyContinue | Where-Object Length -lt 2MB | ForEach-Object { Copy-Item $_.FullName ("out\" + ($_.FullName -replace '[:\\]','_')) }
+          Remove-Item out\host.json -ErrorAction SilentlyContinue
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: {name: out, path: out, retention-days: 3}

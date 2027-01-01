@@ -51,7 +51,7 @@ def windows() -> dict:
     build = read_value(base, "CurrentBuildNumber")
     build = int(build) if str(build).isdigit() else None
     kind = read_value(base, "InstallationType")
-    is11 = None if build is None or kind is None else kind == "Client" and build >= FIRST_WINDOWS_11
+    is11 = None if build is None or kind is None else build >= FIRST_WINDOWS_11
     return {
         "name": None
         if is11 is None
