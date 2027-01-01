@@ -9,6 +9,7 @@ import traceback
 from pathlib import Path
 
 os.environ["GITHUB_ACTIONS"] == "true" or sys.exit("only for a throwaway machine")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import live  # noqa: E402
 from live import check, items, say, until  # noqa: E402
 
