@@ -47,7 +47,7 @@ def one_run(home: Path, run: Path, first: bool) -> None:
         if all(m["state"] in ("got", "taken") for m in links.conversation(courier.made)):
             break
     courier.close()
-    for row in h.db.execute("SELECT kind, source, text FROM items WHERE kind IN ('peer_in', 'peer_out') ORDER BY id"):
+    for row in h.db.execute("SELECT kind, source, text FROM items WHERE kind IN ('link_in', 'link_out') ORDER BY id"):
         said.append(list(row))
     (home / "said.json").write_text(json.dumps(said), "utf-8")
 
@@ -92,8 +92,8 @@ def main(place: Path) -> int:
     said = [json.loads((home / "said.json").read_text("utf-8")) for home, _, _ in sides]
     server.shutdown()
     print(f"programs ended with {codes} after {took:.1f} s; {said}")
-    right = [[["peer_out", "self", "Are you there?"], ["peer_in", "peer", "Yes, I am here."]],
-             [["peer_in", "peer", "Are you there?"], ["peer_out", "self", "Yes, I am here."]]]
+    right = [[["link_out", "self", "Are you there?"], ["link_in", "link", "Yes, I am here."]],
+             [["link_in", "link", "Are you there?"], ["link_out", "self", "Yes, I am here."]]]
     return 0 if codes == [0, 0] and said == right and took < 60 else 1
 
 

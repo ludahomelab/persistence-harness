@@ -10,7 +10,7 @@ Each one: what was chosen, and why. The rules it had to keep are the owner's.
    in the same message to the model as the harness's own lines and the owner's messages. As the result of
    a call it has the place that web pages have, each line marked with `> `.
 
-3. **A source and two kinds of its own in the archive** (`peer`, `peer_in`, `peer_out`) instead of a mark
+3. **A source and two kinds of its own in the archive** (`link`, `link_in`, `link_out`) instead of a mark
    on `mail_in`. Code that was not thought of then leaves them out, instead of taking them for the
    owner's.
 

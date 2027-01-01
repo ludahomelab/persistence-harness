@@ -68,10 +68,10 @@ class Case(unittest.TestCase):
         self.a.started(self.A), self.b.started(self.B)
         self.A.call("link_send", text=TEXT)
         self.a.work(), self.b.work()
-        self.B.h.peer._arrived()
+        self.B.h.link._arrived()
         self.B.call("pause", minutes=5)
         self.got = self.B.call("link_read")
-        (self.item,) = self.B.items(A.PEER_IN)
+        (self.item,) = self.B.items(A.LINK_IN)
 
 
 class WhatTheModelSees(Case):
@@ -125,14 +125,14 @@ class WhatTheModelSees(Case):
 
 class InTheArchive(Case):
     def test_whose_it_is(self):
-        self.assertEqual((self.item["kind"], self.item["source"]), ("peer_in", "peer"))
+        self.assertEqual((self.item["kind"], self.item["source"]), ("link_in", "link"))
         for row in self.B.h.db.execute("SELECT kind, source, text FROM items"):
             if row["text"] and WORD in row["text"]:
-                self.assertEqual(row["source"], "peer", tuple(row)[:2])
+                self.assertEqual(row["source"], "link", tuple(row)[:2])
         self.assertEqual(self.B.h.db.execute("SELECT COUNT(*) FROM items WHERE source='owner'").fetchone()[0], 0)
 
     def test_what_the_model_sent_is_its_own_and_marked_as_sent(self):
-        (sent,) = self.A.items(A.PEER_OUT)
+        (sent,) = self.A.items(A.LINK_OUT)
         self.assertEqual(sent["source"], "self")
         self.assertEqual(wake.describe_source(self.A.h.archive.get(sent["id"])), "you sent this to another AI")
 
@@ -167,7 +167,7 @@ class OnThePage(Case):
             self.assertIn("another AI", item["label"])
             self.assertNotIn("message from", item["label"])
         kinds = {i["kind"]: i["group"] for i in shown}
-        self.assertEqual(kinds["peer_in"], "peer")
+        self.assertEqual(kinds["link_in"], "link")
 
     def test_the_messages_between_owner_and_model(self):
         self.assertEqual(self.life.conversation()["messages"], [])

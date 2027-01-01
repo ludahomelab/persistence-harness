@@ -187,7 +187,7 @@ class Harness(Turnover, Replies, CloudHold, Outages, Actions, Waiting, StateKeep
     waiting and state_keeping; what is here runs the steps and holds what they share."""
 
     carrier: Optional[Carrier] = None
-    peer = None
+    link = None
 
     connect: Optional[Callable[[Settings], tuple]] = None
     takes_over = None
@@ -386,8 +386,8 @@ class Harness(Turnover, Replies, CloudHold, Outages, Actions, Waiting, StateKeep
             if self.carrier is not None:
                 clear_unnamed(self.s, self.db)
                 self.carrier.start()
-            if self.peer is not None:
-                self.peer.start()
+            if self.link is not None:
+                self.link.start()
             if self.indexer is not None:
 
                 self.indexer.disk_held = self.pressure.index_disk_held if self.pressure else None
@@ -1061,8 +1061,8 @@ class Harness(Turnover, Replies, CloudHold, Outages, Actions, Waiting, StateKeep
         self._post_service_end()
         if self.carrier is not None:
             self.carrier.end()
-        if self.peer is not None:
-            self.peer.end()
+        if self.link is not None:
+            self.link.end()
         if self.indexer is not None:
             self.indexer.close(wait=0)
         if not self.store.failed:
@@ -1310,8 +1310,8 @@ class Harness(Turnover, Replies, CloudHold, Outages, Actions, Waiting, StateKeep
         if not self.store.get("unreachable_since") and not self.store.get("outage_since"):
             self.live.state("processing")
         mailbox.file_delivered(self.s, self.store)
-        if self.peer is not None:
-            self.peer.settle()
+        if self.link is not None:
+            self.link.settle()
         self._run_watches_here()
         began = self.clock()
         self.store.set("heartbeat", began)

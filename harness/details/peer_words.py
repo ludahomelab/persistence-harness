@@ -71,6 +71,6 @@ class Both:
 
 def of(db: sqlite3.Connection) -> OtherAI | None:
     """None for a run without any: nothing of it is changed then."""
-    rows = db.execute("SELECT id, text FROM items WHERE kind=?", (A.PEER_IN,)).fetchall()
+    rows = db.execute("SELECT id, text FROM items WHERE kind=?", (A.LINK_IN,)).fetchall()
     texts = [(row[0], row[1]) for row in rows if type(row[1]) is str]
     return OtherAI(texts) if texts else None

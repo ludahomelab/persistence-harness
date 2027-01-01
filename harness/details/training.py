@@ -119,7 +119,7 @@ def overview(db: sqlite3.Connection) -> dict[str, Any]:
             return {"contexts": 0, "first": None, "last": None, "model": None, "models": [], "peer": False}
         count, first, last = db.execute("SELECT COUNT(*), MIN(no), MAX(no) FROM contexts").fetchone()
         models = Models(db, missing)
-        peer = db.execute("SELECT 1 FROM items WHERE kind=? LIMIT 1", (A.PEER_IN,)).fetchone()
+        peer = db.execute("SELECT 1 FROM items WHERE kind=? LIMIT 1", (A.LINK_IN,)).fetchone()
     names = sorted({_name(stamp) for stamp in models.stamps.values() if stamp})
     return {"contexts": count, "first": first, "last": last, "model": models.now_name, "models": names,
             "peer": peer is not None}

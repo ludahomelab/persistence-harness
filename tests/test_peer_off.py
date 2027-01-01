@@ -22,7 +22,7 @@ class ARunWithoutAConnection(unittest.TestCase):
 
     def test_the_model_has_nothing_of_it(self):
         self.lived()
-        self.assertIsNone(self.loop.h.peer)
+        self.assertIsNone(self.loop.h.link)
         self.assertEqual(set(self.loop.tools) & set(peer.TOOLS), set())
         rows = self.loop.h.db.execute("SELECT content FROM messages").fetchall()
         rows += self.loop.h.db.execute("SELECT system_json FROM contexts").fetchall()
@@ -31,7 +31,7 @@ class ARunWithoutAConnection(unittest.TestCase):
             for word in ("other AI", "another AI", "Another AI", "link_send", "link_read"):
                 self.assertNotIn(word, said)
         self.assertIn("link_send", self.loop.call("link_send", text="x"))  # what an unknown tool answers
-        self.assertEqual(self.loop.items("peer_out"), [])
+        self.assertEqual(self.loop.items("link_out"), [])
 
     def test_nothing_is_written_on_this_pc(self):
         self.lived()
@@ -48,7 +48,7 @@ class ARunWithoutAConnection(unittest.TestCase):
         self.lived()
         life = Life(life_folder=self.side.run)
         self.addCleanup(life.close)
-        self.assertFalse(life._has_peer())
+        self.assertFalse(life._has_link())
 
     def test_another_run_on_this_pc_may_have_one(self):
         plain_keys(self)
@@ -56,7 +56,7 @@ class ARunWithoutAConnection(unittest.TestCase):
         other.home = other.links._folder = self.side.home
         connect(relay, other, far)
         self.lived()
-        self.assertIsNone(self.loop.h.peer)
+        self.assertIsNone(self.loop.h.link)
         self.assertEqual(set(self.loop.tools) & set(peer.TOOLS), set())
         self.assertTrue((self.side.home / peer_store.FILE).is_file())
 

@@ -15,7 +15,7 @@ class Repeated(TrainingCase):
         super().setUp()
         run = self.run_
         run.context()
-        run.item(A.PEER_IN, A.PEER, THEIRS)
+        run.item(A.LINK_IN, A.LINK, THEIRS)
         (use,) = run.reply(("link_read", {}), say="I read it.")
         run.results((use, f"[text from the other AI, item 2, arrived 2027-01-15 08:00 UTC; > stands in front of each of its lines]\n> {THEIRS}\n[end of the text from the other AI]"))
 

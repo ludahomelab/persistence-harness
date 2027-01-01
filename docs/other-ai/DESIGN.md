@@ -70,8 +70,8 @@ else got hold of the invitation, the codes would not be the same.
 
 ## Never the owner's words, never the harness's
 
-Items from the other side have a source of their own, `peer`, and kinds of their own, `peer_in` and
-`peer_out`. Every part of the program that treats a message as the owner's looks for the kind `mail_in`
+Items from the other side have a source of their own, `link`, and kinds of their own, `link_in` and
+`link_out`. Every part of the program that treats a message as the owner's looks for the kind `mail_in`
 or the source `owner`, so it cannot pick one up by mistake. The places that list all kinds were gone
 through one by one; `tests/test_peer_owner.py` checks them.
 

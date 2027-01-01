@@ -121,7 +121,7 @@ class Waiting:
 
             if self.post is not None and self.s.post_notice and post.arrivals_owed(self.store):
                 return "event"
-            if self.peer is not None and self.peer.news():
+            if self.link is not None and self.link.news():
                 return "event"
             if self.control.pc_in_use():
                 self._hold()
@@ -339,7 +339,7 @@ class Waiting:
         if (
             not self._alarm_due(self.clock())
             and (watches is None or not watches.fired_untold())
-            and (self.peer is None or not self.peer.news())
+            and (self.link is None or not self.link.news())
         ):
             return []
         line = self._wake_text(ctx)
@@ -416,9 +416,9 @@ class Waiting:
         shown_alarms = list(carry.get("alarms", [])) + alarms
         shown_notices = list(carry.get("notices", [])) + notices
         shown_watches, event_meta = self._watch_lines(now, starting, carry)
-        if self.peer is not None:
-            of_peer, peer_meta = self.peer.lines(ctx, carry)
-            shown_watches, event_meta = [*shown_watches, *of_peer], {**event_meta, **peer_meta}
+        if self.link is not None:
+            of_link, link_meta = self.link.lines(ctx, carry)
+            shown_watches, event_meta = [*shown_watches, *of_link], {**event_meta, **link_meta}
         if self.s.time_line_when_made:
 
             now = self.clock()

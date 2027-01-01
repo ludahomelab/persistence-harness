@@ -32,8 +32,8 @@ class Two(unittest.TestCase):
         for side in (self.a, self.b, self.a):
             side.work()
         for loop in (self.A, self.B):
-            if loop.h.peer is not None:
-                loop.h.peer._arrived()  # as the run's own courier says it
+            if loop.h.link is not None:
+                loop.h.link._arrived()  # as the run's own courier says it
 
     def pause(self, loop, minutes=5):
         return loop.call("pause", minutes=minutes)
@@ -75,7 +75,7 @@ class WhatTheModelHas(Two):
         no = self.A.call("link_send", text="two")
         at = fmt_ts(math.ceil((first["made"] + self.a.row["gap"]) / 60) * 60, self.A.s.shown_timezone)
         self.assertEqual(no, f"[not sent: the limit on how many can be sent is reached; the next can be sent at {at}]")
-        self.assertEqual(len(self.A.items(A.PEER_OUT)), 1)
+        self.assertEqual(len(self.A.items(A.LINK_OUT)), 1)
 
     def test_at_the_time_that_is_said_the_next_one_goes(self):
         """The model sees whole minutes. A time that is over already by what it sees would make it try in vain."""
@@ -91,7 +91,7 @@ class WhatTheModelHas(Two):
         """The same moment, in the zone that each run shows its model."""
         for loop, zone in ((self.A, "America/New_York"), (self.B, "Asia/Kolkata")):
             object.__setattr__(loop.s, "shown_timezone", zone)
-            self.assertIs(loop.h.peer.s, loop.s)
+            self.assertIs(loop.h.link.s, loop.s)
         self.a.clock.now = self.b.clock.now = 1_800_000_000.0  # 2027-01-15 08:00 UTC
         self.A.call("link_send", text="one")
         self.assertIn("sent at 2027-01-15 03:01 UTC-5]", self.A.call("link_send", text="two"))
@@ -107,7 +107,7 @@ class WhatTheModelHas(Two):
         self.assertIn("is no text from the other AI", self.A.call("link_read", item=99999))
         for wrong in ({}, {"text": ""}, {"text": 5}, {"text": "a", "to": "owner"}):
             self.A.call("link_send", **wrong)
-        self.assertEqual([r["text"] for r in self.A.items(A.PEER_OUT)][1:], [])
+        self.assertEqual([r["text"] for r in self.A.items(A.LINK_OUT)][1:], [])
 
     def test_a_pause_and_the_end_are_said_and_the_tools_go_with_the_context(self):
         self.a.links.pause(self.a.row["id"], True)
@@ -122,7 +122,7 @@ class WhatTheModelHas(Two):
         self.A.next_context()
         self.assertNotIn("link_send", self.A.tools)
         self.assertNotIn("Another AI", self.A.h.description)
-        self.assertIsNone(self.A.h.peer)
+        self.assertIsNone(self.A.h.link)
 
     def test_a_connection_made_while_the_run_goes_on_comes_with_the_next_context(self):
         self.a.links.end(self.a.row["id"])
@@ -155,7 +155,7 @@ class WhatTheModelHas(Two):
         self.a.clock.now += peer_link.LIFE_SECONDS + 60
         with self.a.links._open():
             self.a.links.outgoing(self.a.row["id"])
-        item = self.A.items(A.PEER_OUT)[0]["id"]
+        item = self.A.items(A.LINK_OUT)[0]["id"]
         self.assertIn(f"other AI: your text in item {item} was not delivered", self.pause(self.A))
 
 
@@ -205,7 +205,7 @@ class ACrash(Two):
         self.assertEqual(self.b.talk()[0][3], "held")
         B2 = self.again(self.b, self.B)
         self.pause(B2), self.pause(B2)
-        self.assertEqual([r["text"] for r in B2.items(A.PEER_IN)], ["once"])
+        self.assertEqual([r["text"] for r in B2.items(A.LINK_IN)], ["once"])
         self.assertEqual(self.b.talk()[0][3], "taken")
 
 
@@ -281,10 +281,10 @@ class AnOldCheckpoint(Two):
         self.assertIn("> first", self.B.call("link_read"))
         sealed_again = self.a.links.conversation(self.a.row["id"])
         B2 = self.loaded(self.b, self.B, kept)
-        self.assertEqual(B2.items(A.PEER_IN), [])
+        self.assertEqual(B2.items(A.LINK_IN), [])
         self.assertIn("link_read", B2.tools)
         self.pause(B2)
-        self.assertEqual(B2.items(A.PEER_IN), [])
+        self.assertEqual(B2.items(A.LINK_IN), [])
         self.assertEqual(len(sealed_again), 1)
         self.a.clock.now += 61
         self.A.call("link_send", text="second")
