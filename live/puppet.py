@@ -73,6 +73,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         global busy, most
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/forget":
+            most = busy
+            return self.answer(200, {})
         if self.path != "/v1/chat/completions":
             return self.answer(404, {"error": "no"})
         with lock:

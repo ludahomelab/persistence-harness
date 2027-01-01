@@ -6,7 +6,6 @@ import re
 import sqlite3
 import subprocess
 import sys
-import threading
 import time
 import traceback
 from contextlib import closing
@@ -53,7 +52,12 @@ class Page(night.Program):
         return self._page("GET", f"{path}?{urlencode(query)}".rstrip("?"))[1]
 
     def post(self, path, body=None):
-        return self._page("POST", path, body or {})[1]
+        body = body or {}
+        if self.a_run and "for_run" not in body and not path.startswith("/host"):
+            body = {**body, "for_run": self._page("GET", "/api/internet")[0].get("X-Window-Run") or ""}
+        return self._page("POST", path, body)[1]
+
+    a_run = False
 
 
 page = Page(DATA)
@@ -96,7 +100,9 @@ def setup():
     if work["state"] != "done":
         raise SystemExit("setup did not end well")
     page.post("/api/setup/begin", {})
-    until("the first run's page", lambda: page.get("/api/life").get("app"), 300)
+    until("the first run's page", lambda: page.get("/api/life"), 300)
+    page.a_run = True
+    say("life:", json.dumps(page.get("/api/life"))[:1500])
 
 
 def step(name):
@@ -184,17 +190,6 @@ class Two:
         self.post(place, "/api/send", {"text": words, "attachment": None, "pictures": [], "message_id": os.urandom(16).hex()})
         return self.count
 
-    def folder(self, place):
-        for life in DATA.glob("storage/**/life.toml"):
-            if self.ids[place] in (life.parent / "run.json").read_text("utf-8") if (life.parent / "run.json").is_file() else False:
-                return life.parent
-        return None
-
-
-def database(name):
-    for file in DATA.rglob("life.db"):
-        if name in str(file):
-            return file
 
 
 def items(file, where="1", *given):
@@ -203,9 +198,293 @@ def items(file, where="1", *given):
         return [dict(r) for r in db.execute(f"SELECT id, kind, source, text, meta FROM items WHERE {where} ORDER BY id", given)]
 
 
-def the_two_files():
-    """life.db of the two runs of the pair, by what each was told."""
-    return [file for file in DATA.rglob("life.db")]
+def file_told(count):
+    """The life.db of the run that was told this."""
+    for file in DATA.rglob("life.db"):
+        try:
+            if items(file, "kind='mail_in' AND text LIKE ?", f"DO{count} %"):
+                return file
+        except sqlite3.Error:
+            pass
+    return None
+
+
+def results_of(file, tool, after=0):
+    return [r["text"] for r in items(file, "kind='observation' AND id>? AND json_extract(meta,'$.tool')=?", after, tool)]
+
+
+def newest(file):
+    return items(file)[-1]["id"]
+
+
+def machines():
+    """The QEMU processes, by the machine folder they run from."""
+    said = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process -Filter \"Name like 'qemu-system%'\" | ForEach-Object { $_.CommandLine }"],
+                          capture_output=True, text=True).stdout
+    return [line for line in said.splitlines() if "-netdev" in line or "hostfwd" in line]
+
+
+def both(two, look, what, seconds=600):
+    until(what, lambda: all(look(two.status(p)) for p in (0, 1)), seconds)
+
+
+PAIR = {}
+
+
+def make_pair():
+    page.post("/api/runs/save", {"settings": {
+        "name": "Two", "models": 2, "first_name": "One", "second_name": "Other", "together": True, "own_computer": True,
+        "internet": True, "processors": 1, "memory_mb": 2048}})
+    row = next(r for r in listing()["runs"] if r["name"] == "Two")
+    say("pair:", json.dumps(page.get("/api/runs/one", id=row["id"]).get("problems")), json.dumps(row)[:600])
+    check("a run with two models starts", start(row["id"]))
+    two = PAIR["two"] = until("the pair's page", lambda: page.get("/api/life").get("pair") and Two(), 120)
+    say("pair told:", json.dumps(two.pair))
+    both(two, lambda s: s["running"], "both running")
+    say("machines on:", len(machines()))
+    check("each of the two has a computer that is on", len(machines()) == 2, machines())
+
+
+def files():
+    return PAIR["files"]
+
+
+def own_computers():
+    two = PAIR["two"]
+    counts = [two.tell(p, [["shell", {"command": f"echo I-am-{p} > /root/who 2>/dev/null || echo I-am-{p} > ~/who; cat /etc/machine-id; cat /root/who ~/who 2>/dev/null; id -un"}]]) for p in (0, 1)]
+    found = until("what both were told", lambda: (f := [file_told(c) for c in counts]) and all(f) and f, 180)
+    PAIR["files"] = found
+    say("files:", found)
+    said = until("the shell of both", lambda: (r := [results_of(f, "shell") for f in found]) and all(r) and r, 300)
+    say("shells:", said)
+    ids = [re.search(r"\b[0-9a-f]{32}\b", r[-1]) for r in said]
+    check("each works in a computer of its own", all(ids) and ids[0][0] != ids[1][0] and "I-am-0" in said[0][-1] and "I-am-1" in said[1][-1], said)
+
+
+def writing():
+    two, (one, other) = PAIR["two"], files()
+    for k, (sender, place, getter) in enumerate(((one, 0, other), (other, 1, one), (one, 0, other))):
+        words, after = f"turn {k} of the two", newest(getter)
+        two.tell(place, [["send_message", {"text": words}]])
+        until(f"message {k}", lambda: items(getter, "kind='peer_in' AND id>? AND text=?", after, words), 120)
+    check("the two take turns writing to each other", True)
+    marks = [newest(one), newest(other)]
+    for n in range(3):
+        for place in (0, 1):
+            two.tell(place, [["send_message", {"text": f"at once {n} from {place}"}]])
+    until("all six", lambda: len(items(one, "kind='peer_in' AND id>?", marks[0])) == 3 and len(items(other, "kind='peer_in' AND id>?", marks[1])) == 3, 300)
+    time.sleep(5)
+    got = [[r["text"] for r in items(f, "kind='peer_in' AND id>?", m)] for f, m in zip((one, other), marks)]
+    check("both at the same time: each message once, in order", got == [[f"at once {n} from {p}" for n in range(3)] for p in (1, 0)], got)
+    import urllib.request
+    state = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/state", timeout=5).read())
+    say("model server:", state["most_at_once"], "at once")
+    check("both are answered at the same time", state["most_at_once"] >= 2, state)
+
+
+def wall():
+    """Both computers: an ordinary page opens, a relay does not."""
+    two, found = PAIR["two"], files()
+    from harness import peer_store
+    with peer_store.opened(DATA / "storage" / "peer", make=True) as db:
+        db.execute("INSERT INTO connections(id, run, made, state, inviter, name, relay, room, per_hour, per_day, gap)"
+                   " VALUES('made-up', 'r', 1, 'open', 1, 'n', 'https://checkip.amazonaws.com', 'room', 1, 1, 60)")
+    ask = "for h in www.python.org checkip.amazonaws.com; do curl -sS -m 30 -o /dev/null -w \"$h %{http_code}\\n\" https://$h/ 2>&1; done"
+    marks = [newest(f) for f in found]
+    for place in (0, 1):
+        two.tell(place, [["shell", {"command": ask}]])
+    for place in (0, 1):
+        said = until("the wall", lambda: results_of(found[place], "shell", marks[place]), 200)[-1]
+        say(f"wall {place}:", said)
+        check(f"computer {place + 1}: a page opens and the relay does not", "www.python.org 200" in said and "checkip.amazonaws.com 200" not in said, said)
+    with peer_store.opened(DATA / "storage" / "peer") as db:
+        db.execute("DELETE FROM connections WHERE id='made-up'")
+
+
+class Far:
+    """The other owner: the program's own connection, kept in a folder of its own, with no model behind it."""
+
+    def __init__(self, name):
+        from harness import peer_link
+        self.home, self.run = OUT.parent / "far" / name, OUT.parent / "far" / f"{name}-run"
+        self.run.mkdir(parents=True), self.home.mkdir()
+        self.links, self.made = peer_link.Links(self.home), None
+        self.Courier = peer_link.Courier
+
+    def accept(self, invitation):
+        self.links.accept(self.run, None, invitation, "Near")
+        self.made = self.links.of_run(self.run, None)[0]["id"]
+        self.courier = self.Courier(self.links, self.made)
+
+    @property
+    def row(self):
+        return self.links.row(self.made)
+
+    def work(self):
+        self.courier.work()
+        return True
+
+    def say(self, text):
+        self.links.send(self.made, os.urandom(16).hex(), text)
+        self.work()
+
+    def got(self):
+        self.work()
+        return [m["text"] for m in self.links.conversation(self.made) if m["way"] == "in"]
+
+
+def relay():
+    env = os.environ | {"RELAY_KEY": KEY, "RELAY_DATA": str(OUT.parent / "relay-data"), "RELAY_PORT": str(RELAY_PORT)}
+    subprocess.Popen([sys.executable, "-B", str(ROOT / "relay/relay.py")], env=env, creationflags=0x08000000 | 0x200,
+                     stdout=open(OUT / "relay.out", "w"), stderr=subprocess.STDOUT)
+    time.sleep(3)
+
+
+def connect(place, far):
+    two = PAIR["two"]
+    now = two.post(place, "/api/peer/invite", {"relay": f"http://127.0.0.1:{RELAY_PORT}", "key": KEY, "name": f"Far {place}"})
+    far.accept(now["connection"]["invitation"])
+    far.work()
+    now = until("the code", lambda: (c := two.get(place, "/api/peer")["connection"]) and c["state"] == "asked" and c, 60)
+    assert now["code"] == far.row["code"], (now["code"], far.row["code"])
+    two.post(place, "/api/peer/approve", {"id": now["id"], "code": now["code"]})
+    until("open", lambda: far.work() and far.row["state"] == "open" and two.get(place, "/api/peer")["connection"]["state"] == "open", 60)
+
+
+def linked():
+    """Each of the two with a Link of its own, beside the channel between them."""
+    relay()
+    two, found = PAIR["two"], files()
+    fars = PAIR["fars"] = [Far("first"), Far("second")]
+    for place in (0, 1):
+        connect(place, fars[place])
+        two.tell(place, [["end_context", {"text": "Notes of the first context."}]])
+    until("the tools of both", lambda: all(two.get(p, "/api/peer")["connection"]["offered"] for p in (0, 1)), 300)
+    check("each of the two can have its own Link, from its own page", True)
+    marks = [newest(f) for f in found]
+    for place in (0, 1):
+        fars[place].say(f"Seven grey herons of number {place} stand by the old mill pond.")
+    two.tell(0, [["send_message", {"text": "beside, at the same time"}]])
+    until("counted", lambda: all(items(found[p], "kind='wake' AND id>? AND text LIKE '%other AI: 1 text not read%'", marks[p]) for p in (0, 1)), 200)
+    for place in (0, 1):
+        two.tell(place, [["link_read", {}], ["link_send", {"text": f"An answer from {place}."}]])
+    for place in (0, 1):
+        said = until("link_read", lambda: results_of(found[place], "link_read", marks[place]), 200)[-1]
+        check(f"model {place + 1} reads its own text, marked as from outside", f"\n> Seven grey herons of number {place} stand" in said, said)
+        check(f"the answer of model {place + 1} arrives in the other harness", until("answer", lambda: fars[place].got(), 200) == [f"An answer from {place}."])
+    until("beside", lambda: items(found[1], "kind='peer_in' AND id>? AND text='beside, at the same time'", marks[1]), 60)
+    kinds = [sorted({r["kind"] for r in items(f, "id>? AND (kind LIKE 'peer%' OR kind LIKE 'link%')", m)}) for f, m in zip(found, marks)]
+    check("the two ways are kept apart", kinds == [["link_in", "link_out", "peer_out"], ["link_in", "link_out", "peer_in"]], kinds)
+    for file, mark in zip(found, marks):
+        shown = str([r["text"] for r in items(file, "kind='wake' AND id>?", mark)])
+        check("nothing from outside stands in a time line", "herons" not in shown)
+    talk = two.get(1, "/api/peer/talk", id=two.get(1, "/api/peer")["connection"]["id"])
+    check("the second model's page shows its conversation", "number 1" in json.dumps(talk) and "number 0" not in json.dumps(talk), talk)
+
+
+def training():
+    two = PAIR["two"]
+    for place in (0, 1):
+        now = two.get(place, "/api/training")
+        say("training:", json.dumps(now)[:400])
+        two.post(place, "/api/training/make", {"first": None, "last": None, "every_model": True, "messages": False, "peer": False})
+        made = until("made", lambda: (m := two.get(place, "/api/training")["made"])["state"] == "ready" and m, 120)
+        say("made:", json.dumps(made)[:400])
+        check(f"training data of model {place + 1}", made["counts"]["replies"] > 3, made)
+    lessons = two.get(1, "/api/training/lessons")
+    say("lessons:", json.dumps(lessons)[:300])
+
+
+def gone(seconds=120):
+    end = time.monotonic() + seconds
+    while machines() and time.monotonic() < end:
+        time.sleep(1)
+    return not machines()
+
+
+def emergency():
+    two = PAIR["two"]
+    before = time.monotonic()
+    said = page.post("/api/power/emergency")
+    off = gone(60)
+    say("emergency:", json.dumps(said)[:600], f"{time.monotonic() - before:.1f} s")
+    check("the emergency stop switches both computers off", off, machines())
+    both(two, lambda s: not s["running"], "both stopped", 120)
+    say("states:", [(s["state"], s["state_words"]) for s in (two.status(0), two.status(1))])
+    for place in (0, 1):
+        two.post(place, "/api/power/start")
+    both(two, lambda s: s["running"], "both running again", 900)
+    check("after it both start again", len(machines()) == 2, machines())
+
+
+def gentle():
+    two, found = PAIR["two"], files()
+    marks = [newest(f) for f in found]
+    for place in (0, 1):
+        two.tell(place, [["shell", {"command": "cat /root/who ~/who 2>/dev/null"}]])
+    said = [until("who", lambda: results_of(found[p], "shell", marks[p]), 300)[-1] for p in (0, 1)]
+    check("each still has its own files after the emergency stop", "I-am-0" in said[0] and "I-am-1" in said[1], said)
+    for place in (0, 1):
+        two.post(place, "/api/power/stop", {"machine": True})
+    both(two, lambda s: not s["running"], "both stopped gently", 600)
+    check("a gentle stop ends both with their computers", gone(300), machines())
+    say("states:", [(s["state"], s["state_words"]) for s in (two.status(0), two.status(1))])
+
+
+def at_night():
+    """Night mode's own hands on the pair: it looks, starts both, and stops both."""
+    two = PAIR["two"]
+    program = night.Program(DATA)
+    say("look:", json.dumps(program.look()))
+    check("night mode starts nothing while the internet is on", night.why_not(program.look()) == "the run's internet switch is not off", night.why_not(program.look()))
+    for place in (0, 1):
+        say("internet:", json.dumps(two.post(place, "/api/internet", {"on": False}))[:300])
+    seen = program.look()
+    check("with the internet off in both it may", night.why_not(seen) == "", seen)
+    memory = {}
+    rules = night.Night(program, night.DEFAULTS, memory, lambda: None, any_hour=True)
+    import datetime as dt
+    clock = [0.0]
+
+    def tick(off=False):
+        clock[0] += night.TICK
+        return rules.tick(clock[0], dt.datetime(2026, 1, 5, 2), "", (0.0, ("", 0.0)), off)
+
+    said = ""
+    for _ in range(int(11 * 60 // night.TICK)):
+        said = tick()
+        if "STARTED" in said or "not started" in said:
+            break
+    say("night:", said)
+    both(two, lambda s: s["running"], "both started by night mode", 900)
+    check("night mode starts both models", said == "STARTED the run" and len(machines()) == 2, said)
+    say("night:", tick(off=True))
+    end = time.monotonic() + 600
+    while (said := tick(off=True)) != "STOPPED the run" and time.monotonic() < end:
+        time.sleep(3)
+    check("night mode stops both models", said == "STOPPED the run" and gone(300), said)
+
+
+def in_turns():
+    """The other choice of the pair: one answers at a time."""
+    import urllib.request
+    two, found = PAIR["two"], files()
+    row = next(r for r in listing()["runs"] if r["name"] == "Two")
+    page.post("/api/runs/save", {"id": row["id"], "revision": row["revision"], "settings": {"together": False}})
+    check("changed to taking turns", start(row["id"]))
+    both(two, lambda s: s["running"], "both in turns", 900)
+    urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/forget", data=b"{}", headers={"Content-Length": "2"}), timeout=5).read()
+    marks = [newest(f) for f in found]
+    for place in (0, 1):
+        two.tell(place, [["shell", {"command": "true"}]] * 4 + [["send_message", {"text": f"in turns from {place}"}]])
+    until("turns", lambda: all(items(found[p], "kind='peer_in' AND id>? AND text=?", marks[p], f"in turns from {1 - p}") for p in (0, 1)), 300)
+    state = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/state", timeout=5).read())
+    check("taking turns, one is answered at a time", state["most_at_once"] == 1, state)
+
+
+def the_end():
+    say("quit:", json.dumps(hw.ask(DATA, "POST", "/host/quit", 600)))
+    check("quitting the program leaves no computer behind", gone(60), machines())
 
 
 def main():
@@ -224,7 +503,7 @@ def main():
 
 
 PARTS = {"setup": [setup, second_computer]}
-PARTS["all"] = PARTS["setup"]
+PARTS["all"] = [*PARTS["setup"], make_pair, own_computers, writing, wall, linked, training, emergency, gentle, at_night, in_turns, the_end]
 
 if __name__ == "__main__":
     try:
