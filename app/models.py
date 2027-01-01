@@ -152,6 +152,7 @@ class Models:
             if self._work is not None and self._work.alive():
                 return
             self._work = None
+            self._tidy()
             for job in self.kept["jobs"]:
                 job["state"] = NEXT if job["state"] == GOING else job["state"]
             self._go_next()
@@ -201,7 +202,9 @@ class Models:
             if method == "GET":
                 if path not in LOOKS:
                     raise Refused("This has to be sent.", HTTPStatus.METHOD_NOT_ALLOWED)
-                return HTTPStatus.OK, self.shown() if path.endswith("/list") else self.files()
+                if path.endswith("/files"):
+                    return HTTPStatus.OK, self.files()
+                return HTTPStatus.OK, self.shown() | {"can_choose": asker is None}
             act = path.rpartition("/")[2]
             if act not in ACTS:
                 raise Refused("There is nothing to send here.", HTTPStatus.METHOD_NOT_ALLOWED)
@@ -285,6 +288,10 @@ class Models:
                 made = json.loads((model.parent / strata.DONE).read_text("utf-8"))
                 need = model_files._pack_need(Path(made["from"][0]))
                 each = gguf.head(model).token_bytes() or model_files.LISTED_TOKEN
+            elif model.suffix.lower() == ".basalt":
+                head = gguf.head(model)
+                each = int(head.token_bytes() * context_size.bytes_each(values))
+                return model_files.card_rooms(head.sizes, each, self._looks())
             else:
                 need = model_files._gguf_need(model, vision)
                 each = gguf.head(model).token_bytes()
@@ -1063,7 +1070,7 @@ class Models:
         with self._turn:
             if job not in self.kept["jobs"]:
                 return self.shown()
-            left = self._left_by(job, engine=False)
+            left = self._left_by(job, ready=False)
             self.kept["jobs"].remove(job)
             self._save()
             with suppress(Refused):
@@ -1073,9 +1080,9 @@ class Models:
 
 
 
-    def _left_by(self, job: dict, *, engine: bool = True) -> set[Path]:
+    def _left_by(self, job: dict, *, ready: bool = True) -> set[Path]:
         """What lies in the program's folder because of a model that did not come into the list.
-        `engine`: with its engine, which stays when a model is cancelled: others can use it."""
+        `ready`: with its engine, also when that is complete and another model could use it."""
         try:
             plan = self._review(job["ask"]).plan
         except (NotAModel, Refused, OSError, ValueError, LookupError, fetch.FetchError):
@@ -1088,8 +1095,10 @@ class Models:
             for spec in self.out.tools.parts[name]["files"]:
                 found.add(folder.joinpath(*fetch.safe_name(spec["name"])))
         found |= {file.with_name(file.name + ".part") for file in found}
-        if engine and plan.engine and not plan.nemo:
-            found.add(plan.engine_folder(self.out.tools.parts) / engine_files(plan)[0])
+        if plan.engine and not plan.nemo:
+            home = plan.engine_folder(self.out.tools.parts)
+            if ready or not ours.made(home):
+                found.add(home / engine_files(plan)[0])
         if plan.strata:
             with suppress(OSError, IndexError):
                 pack = Work(plan, {}, self.out.tools, lambda **_: None, lambda: None)._pack()
@@ -1118,6 +1127,8 @@ class Models:
             except Refused:
                 keep = True
             if keep:
+                for home in {self._home(file) for file in files} - {None}:
+                    ours.later(home, False)
                 stays = ["Only its entry was taken off the list. All its files stay."]
         if kept:
             who = " or ".join([*row["runs"], "another model"])
@@ -1159,8 +1170,10 @@ class Models:
         for home in {self._home(file) for file in goes}:
             if home in self._shared:
                 ours.delete(home, goes)
-            elif not ours.held(home):
-                ours.delete(home)
+            else:
+                if not ours.held(home):
+                    ours.delete(home)
+                ours.later(home)
         for file in files - needed:
             if self._settings(file):
                 with suppress(OSError):
@@ -1170,6 +1183,17 @@ class Models:
         if gone:
             fetch._remember(self._models, gone)
         return _size(file for file in made - goes if file.is_relative_to(self._models))
+
+    def _tidy(self) -> None:
+        """Again what was in use when it was to be deleted. What somebody needs by now stays."""
+        homes = (self._engines, self._models, self._models / OWN)
+        waiting = [folder for home in homes for folder in ours.waiting(home)]
+        with suppress(OSError, Refused), first_run.LIST:
+            for folder in waiting:
+                if self._without(files := ours.of(folder), self._sure()):
+                    self._clean(files)
+                else:
+                    ours.later(folder, False)
 
     @property
     def _shared(self) -> tuple[Path, ...]:

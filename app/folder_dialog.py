@@ -55,7 +55,7 @@ class Dialog:
         self._turn = threading.Lock()
         self._guard = threading.Lock()
         self._process: subprocess.Popen | None = None
-        self._ended = False
+        self._closed: subprocess.Popen | None = None
 
     def choose(self, title: str) -> str | None:
         """Waits for the user. None: none was chosen."""
@@ -68,8 +68,6 @@ class Dialog:
 
     def _ask(self, title: str) -> str | None:
         with self._guard:
-            if self._ended:
-                return None
             try:
                 process = subprocess.Popen(
                     [*self._command, title],
@@ -92,7 +90,7 @@ class Dialog:
             process.stdout.close()
             with self._guard:
                 self._process = None
-        if self._ended:
+        if self._closed is process:
             return None
         try:
             folder = json.loads(said)["folder"]
@@ -103,9 +101,10 @@ class Dialog:
         return folder
 
     def close(self) -> None:
-        """For the end of the program: an open one goes with it."""
+        """For the end of the program: an open one goes with it. When the program goes on after
+        all, the next one opens again."""
         with self._guard:
-            self._ended = True
+            self._closed = self._process
             if self._process is not None:
                 self._process.kill()
 
