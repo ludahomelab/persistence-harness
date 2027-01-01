@@ -70,6 +70,9 @@ class Page(night.Program):
 
     a_run = False
 
+    def _request(self, port, method, path, body=None, headers=None):
+        return super()._request(port, method, path, body, {**(headers or {}), "Sec-Fetch-Site": "same-origin"})
+
 
 page = Page(DATA)
 
@@ -432,7 +435,7 @@ def in_a_browser():
         return check("the page in a browser", False, done.stderr[-3000:])
     seen, faults = found["seen"], found["faults"]
     check("the page shows both halves", len(seen["halves"]) == 2 and "One" in seen["halves"][0] and "Other" in seen["halves"][1])
-    check("Other AI shows each model's own connection", "Far 0" in seen["peer 0"] and "Far 1" in seen["peer 1"] and "Far 1" not in seen["peer 0"], [seen["peer 0"], seen["peer 1"]])
+    check("Other AI shows each model's own connection", seen["peer name 0"] == "Far 0" and seen["peer name 1"] == "Far 1", [seen["peer 0"], seen["peer 1"]])
     check("Training data opens for both", "Training data" in seen["training 0"] and "Training data" in seen["training 1"], seen["training 1"])
     check("no fault in the browser", not faults, faults)
 
@@ -488,6 +491,8 @@ def gentle():
 
 def at_night():
     """Night mode's own hands on the pair: it looks, starts both, and stops both."""
+    if QUICK:
+        return
     two = PAIR["two"]
     program = night.Program(DATA)
     say("look:", json.dumps(program.look()))

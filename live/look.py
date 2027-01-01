@@ -26,6 +26,8 @@ with sync_playwright() as p:
             page.evaluate(f"openDrawer('{tab}', Halves.both[{k}])")
             page.wait_for_timeout(4000)
             seen[f"{tab} {k}"] = page.evaluate("document.getElementById('drawer').innerText.slice(0, 3000)")
+            if tab == "peer":
+                seen[f"peer name {k}"] = page.evaluate("document.querySelector('#drawer #peer-name')?.value")
             if k:
                 picture(f"{tab} {k}")
     page.set_viewport_size({"width": 420, "height": 860})
