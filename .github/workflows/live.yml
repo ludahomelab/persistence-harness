@@ -7,7 +7,7 @@ permissions:
 jobs:
   live:
     if: contains(github.event.head_commit.message, 'LIVE,')
-    concurrency: {group: job-live, cancel-in-progress: true}
+    concurrency: {group: "job-live-${{ contains(github.event.head_commit.message, 'QUICK') }}", cancel-in-progress: true}
     runs-on: windows-latest
     timeout-minutes: 300
     steps:

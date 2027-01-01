@@ -468,15 +468,22 @@ def emergency():
     two = PAIR["two"]
     before = time.monotonic()
     said = page.post("/api/power/emergency")
-    off = gone(60)
-    say("emergency:", json.dumps(said)[:600], f"{time.monotonic() - before:.1f} s")
-    check("the emergency stop switches both computers off", off, machines())
+    off = json.dumps(said).count("is frozen: paused") == ON and not machines_answering()
+    say("emergency:", json.dumps(said)[:3000], f"{time.monotonic() - before:.1f} s")
+    check("the emergency stop freezes both computers and ends their way out", off, machines())
     both(two, lambda s: not s["running"], "both stopped", 120)
     say("states:", [(s["state"], s["state_words"]) for s in (two.status(0), two.status(1))])
     for place in (0, 1):
         two.post(place, "/api/power/start")
     both(two, lambda s: s["running"], "both running again", 900)
     check("after it both start again", len(machines()) == ON, machines())
+
+
+def machines_answering():
+    """(the egress proxies of both: ended by the emergency stop)"""
+    said = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'egress_proxy' } | ForEach-Object { $_.CommandLine }"],
+                          capture_output=True, text=True).stdout
+    return [line for line in said.splitlines() if "egress_proxy.py" in line and "Where-Object" not in line]
 
 
 def gentle():
