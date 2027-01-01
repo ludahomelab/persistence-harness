@@ -100,7 +100,7 @@ def setup(computer=True):
     check("setup builds the AI's computer" if computer else "setup without a computer for the AI", work["state"] == "done")
     if work["state"] != "done":
         raise SystemExit("setup did not end well")
-    page.post("/api/setup/begin", {})
+    until("setup's end", lambda: page.post("/api/setup/begin", {}) is not None, 30, every=1)
     until("the first run's page", lambda: page.get("/api/life"), 300)
     page.a_run = True
     say("life:", json.dumps(page.get("/api/life"))[:1500])
