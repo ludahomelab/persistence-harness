@@ -1,0 +1,72 @@
+name: Over the published one (throwaway)
+on:
+  push:
+    branches: [claude/live-test-1.3.0]
+permissions:
+  contents: read
+env:
+  WEBVIEW2: 1.0.4402.50
+  WEBVIEW2_SHA256: ce932a5fc2e49a050839434eec3d31f8ff0b7cb8e2ffcc79cb541b256f4b1f2b
+  INNO: 7.1.1
+
+jobs:
+  upgrade:
+    if: contains(github.event.head_commit.message, 'UPGRADE')
+    concurrency: {group: job-upgrade, cancel-in-progress: true}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.14"}
+      - uses: actions/cache@v6
+        with:
+          path: downloads
+          key: runtime-${{ hashFiles('app/release/lock.txt') }}
+      # From Microsoft's package at nuget.org, checked by its SHA-256. Unpacked, not installed.
+      - name: Get the WebView2 package
+        shell: pwsh
+        run: |
+          $file = "$env:RUNNER_TEMP\webview2.zip"
+          Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$env:WEBVIEW2/microsoft.web.webview2.$env:WEBVIEW2.nupkg" -OutFile $file
+          if ((Get-FileHash $file).Hash -ne $env:WEBVIEW2_SHA256) { throw 'WebView2: another SHA-256' }
+          Expand-Archive $file "$env:RUNNER_TEMP\webview2-$env:WEBVIEW2"
+      # Inno Setup from Windows' own package list, as its maker's download page says. The list holds its SHA-256.
+      - name: Get Inno Setup
+        shell: pwsh
+        run: |
+          $to = "$env:RUNNER_TEMP\innosetup-$env:INNO"
+          winget install --id JRSoftware.InnoSetup.7 -e -s winget --version $env:INNO --silent --disable-interactivity --location $to
+          if ($LASTEXITCODE) { throw "winget ended with $LASTEXITCODE" }
+          $signed = Get-AuthenticodeSignature "$to\ISCC.exe"
+          "$($signed.Status) $($signed.SignerCertificate.Subject)"
+          if ($signed.Status -ne 'Valid') { throw 'ISCC.exe is not signed' }
+      # The builder needs Pillow for the pictures. It takes the one of lock.txt, checked by its SHA-256.
+      - name: Get the locked packages
+        shell: pwsh
+        run: |
+          python app/release/runtime.py "$env:RUNNER_TEMP\builder" downloads
+          "PYTHONPATH=$env:RUNNER_TEMP\builder\.venv\Lib\site-packages" >> $env:GITHUB_ENV
+      - name: Build
+        shell: powershell
+        run: |
+          $at = $env:RUNNER_TEMP
+          Set-Content "$at\list.txt" 'ours word no-private-word-is-named-here' -Encoding ascii
+          python -B app/release/build.py --terms $at\list.txt --downloads downloads --webview2 $at\webview2-$env:WEBVIEW2 --inno $at\innosetup-$env:INNO --out $at\fork --public --unsigned
+          exit $LASTEXITCODE
+      - name: The published one
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v1.2.2 --repo "$GITHUB_REPOSITORY" --pattern '*setup.exe' --dir "$RUNNER_TEMP/published"
+      - run: python app/release/runtime.py . downloads
+      - name: Over it
+        shell: powershell
+        env:
+          PYTHONPATH: ""
+        run: |
+          Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' InstallationType Client
+          $at = $env:RUNNER_TEMP
+          .venv\Scripts\python.exe -B live\upgrade.py (Get-ChildItem "$at\published\*setup.exe").FullName (Get-ChildItem "$at\fork\release\*setup.exe").FullName 1.3.0
+          exit $LASTEXITCODE

@@ -65,8 +65,9 @@ page = Page(DATA)
 
 # ---- setup
 
-def setup():
-    hw.ensure_host(DATA)
+def setup(computer=True):
+    if computer:
+        hw.ensure_host(DATA)
     state = until("setup's page", lambda: page.get("/api/setup"), 60)
     say("PC:", json.dumps(state["pc"])[:600])
     say("problems:", [s["problems"] for s in state["steps"]])
@@ -76,7 +77,7 @@ def setup():
     page.post("/api/setup/test", {"url": values["url"], "model": "puppet"})
     test = until("the test of the server", lambda: (s := step("engine"))["test"]["state"] not in ("working",) and s["test"], 300)
     say("server test:", json.dumps(test)[:900])
-    page.post("/api/setup/step", {"step": "machine", "values": {"wanted": True, "firewall": True}})
+    page.post("/api/setup/step", {"step": "machine", "values": {"wanted": computer, "firewall": computer}})
     state = page.get("/api/setup")
     say("review:", json.dumps(state["review"])[:1500])
     page.post("/api/setup/install", {"agreed": True, "key": state["review"]["key"]})
@@ -96,7 +97,7 @@ def setup():
             break
         time.sleep(3)
     say("setup ended:", json.dumps(work)[:3000])
-    check("setup builds the AI's computer", work["state"] == "done")
+    check("setup builds the AI's computer" if computer else "setup without a computer for the AI", work["state"] == "done")
     if work["state"] != "done":
         raise SystemExit("setup did not end well")
     page.post("/api/setup/begin", {})
