@@ -396,7 +396,7 @@ def linked():
     fars = PAIR["fars"] = [Far("first"), Far("second")]
     for place in (0, 1):
         connect(place, fars[place])
-        two.tell(place, [["end_context", {"text": "Notes of the first context."}]])
+        two.tell(place, [["BIG", {}]])
     until("the tools of both", lambda: all(two.get(p, "/api/peer")["connection"]["offered"] for p in (0, 1)), 300)
     check("each of the two can have its own Link, from its own page", True)
     marks = [newest(f) for f in found]

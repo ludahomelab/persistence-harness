@@ -23,6 +23,8 @@ def decide(body):
     tools = [t["function"]["name"] for t in body.get("tools") or []]
     everything = "\n".join(words(m) for m in messages)
     last = words(messages[-1])
+    if "no tools are offered for it" in last:
+        return "", "Notes of the first context.", []
     if "connection_check" in tools:
         return "", "", [("connection_check", {"value": "ready"})]
     if not tools or "secret word" in last:
@@ -45,6 +47,8 @@ def decide(body):
             if at < len(steps):
                 done[number] = at + 1
                 name, arguments = steps[at]
+                if name == "BIG":  # (as if the context were full: the next reply is its last)
+                    return "", "BIG", [("archive_search", {"query": "anything"})]
                 return "I do what stands there.", "", [(name, arguments)]
     return "Nothing is left to do.", "", [("pause", {"minutes": 30})]
 
@@ -94,6 +98,7 @@ class Handler(BaseHTTPRequestHandler):
         LOG.write(json.dumps({"at": time.time(), "messages": len(body["messages"]), "last": words(body["messages"][-1])[-600:],
                               "roles": [m["role"] for m in body["messages"]][-6:], "calls": calls, "text": text[:80]}) + "\n")
         size = sum(len(words(m)) for m in body["messages"]) // 3 + len(json.dumps(body.get("tools") or [])) // 4 + 1
+        size = 52000 if text == "BIG" else size
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()

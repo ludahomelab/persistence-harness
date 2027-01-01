@@ -68,7 +68,7 @@ def main():
     now = until("the code", lambda: (c := page.get("/api/peer")["connection"]) and c["state"] == "asked" and c, 60)
     page.post("/api/peer/approve", {"id": now["id"], "code": now["code"]})
     until("open", lambda: far.work() and far.row["state"] == "open", 60)
-    tell([["end_context", {"text": "Notes of the first context."}]])
+    tell([["BIG", {}]])
     until("the tools", lambda: page.get("/api/peer")["connection"]["offered"], 200)
     far.say("Five old herons from before the update.")
     until("waiting", lambda: items(file, "kind='wake' AND text LIKE '%other AI: 1 text not read%'"), 120)
