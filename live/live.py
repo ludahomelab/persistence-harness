@@ -247,7 +247,7 @@ def file_told(count):
 
 
 def results_of(file, tool, after=0):
-    return [r["text"] for r in items(file, "kind='observation' AND id>? AND json_extract(meta,'$.tool')=?", after, tool)]
+    return [r["text"] for r in items(file, "kind='observation' AND id>? AND json_extract(meta,'$.tool')=?", after, tool) if not re.search(r"DO\d+ ", r["text"])]
 
 
 def newest(file):
