@@ -10,7 +10,7 @@ from unittest import mock
 
 from app import remote
 from app.devices import Devices
-from app.entry import NOT_LET_IN, Entry, Login
+from app.entry import OTHER_ACCOUNT, Entry, Login
 from app.front import Front
 
 HOST = "pc.example.ts.net"
@@ -109,7 +109,7 @@ class TheEntry(Case):
         self.assertTrue(self.asks(OWN))
         status, page = self.get(OTHER)
         self.assertEqual(status, 403)
-        self.assertIn(NOT_LET_IN[0], page)
+        self.assertIn(OTHER_ACCOUNT[0], page)
         self.assertNotIn(OWN, page)
 
     def test_the_named_account_may_ask_and_no_other(self):

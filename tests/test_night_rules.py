@@ -240,6 +240,65 @@ class Rules(unittest.TestCase):
                          night.night_of(at.replace(day=6, hour=5), late))
 
 
+class TwoModels(unittest.TestCase):
+    """A run with two models is started and stopped as one."""
+
+    setUp, made, tick, idle, started = (getattr(Rules, name) for name in ("setUp", "made", "tick", "idle", "started"))
+
+    def other(self, **change):
+        self.harness.seen["beside"] = [{**{k: v for k, v in Harness().seen.items()}, "run": "r1b", **change}]
+
+    def test_both_or_none(self):
+        self.other()
+        self.started()
+        for change in ({"internet": "on"}, {"state": "never_started"}, {"running": True}, {"pc": True}):
+            self.setUp()
+            self.other(**change)
+            self.assertIn("not started: ", self.idle(11 * 60))
+            self.assertEqual(self.harness.asked, [])
+
+    def test_it_goes_as_long_as_one_of_them_does(self):
+        self.other()
+        self.started()
+        self.other(running=True, state="running")
+        self.idle(night.START_GRACE)
+        self.harness.ended()
+        self.assertEqual(self.tick(), "the run is going")
+        self.assertIn("the night is over", self.tick(now=DAY))
+        self.other()
+        self.assertEqual(self.tick(now=DAY), "STOPPED the run")
+
+    def test_the_other_one_that_is_refused_is_said_and_stopped_with_the_first(self):
+        self.other()
+        self.harness.start = lambda run: self.harness.seen.update(running=True, state="running") or "no room"
+        self.assertEqual(self.idle(10 * 60 + night.TICK), "STARTED the run, but not its other model: no room")
+        self.assertIn("the night is over", self.tick(now=DAY))
+
+    def test_what_is_asked_of_the_program(self):
+        asked, one, two = [], "a" * 32, "b" * 32
+        program = night.Program(Path())
+
+        def page(method, path, body=None):
+            asked.append((method, path, body))
+            name = "First" if two not in path and (body or {}).get("run") != two else "Second"
+            status = {"state": "stopped", "state_words": "stopped", "running": False, "pc": {"on": False}}
+            answers = {"/api/runs": {"runs": [{"open": False}, {"open": True, "pair": {"members": [{"run": one}, {"run": two}]}}]},
+                       "/api/internet": {"has": True, "state": "off"}, "/api/poll": {"status": status}}
+            return {"X-Window-Run": name}, answers.get(path.split("?")[0], {})
+
+        program._page = page
+        seen = program.look()
+        self.assertEqual((seen["run"], [x["run"] for x in seen["beside"]]), ("First", ["Second"]))
+        self.assertEqual(night.why_not(seen), "")
+        asked.clear()
+        self.assertEqual(program.start("First"), "")
+        program.unload("First")
+        program.release("First")
+        self.assertEqual(asked, [("POST", path, {**more, **of}) for path, more in (
+            ("/api/power/start", {}), ("/api/power/stop-model", {}), ("/api/pc", {"on": False}))
+            for of in ({"for_run": "First"}, {"run": two, "for_run": "Second"})])
+
+
 class Games(unittest.TestCase):
     def found(self, path, **settings):
         one = night.Process(1, path.rsplit("\\", 1)[1], path)

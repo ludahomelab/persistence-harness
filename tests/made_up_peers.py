@@ -200,8 +200,8 @@ class Loop:
         self.side.clock.now += seconds
 
     def close(self):
-        if self.h.peer is not None:
-            self.h.peer.end()
+        if self.h.link is not None:
+            self.h.link.end()
         self.h.store.close()
 
     def step(self, *replies):

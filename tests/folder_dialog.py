@@ -1,5 +1,5 @@
-"""Choosing a folder at the PC, for "Add your own model". No window is shown: a small program
-stands in for the one that shows Windows' dialog."""
+"""Offline checks of choosing a folder at the PC, for "Add your own model". No window is shown: a
+small program stands in for the one that shows Windows' dialog."""
 import json
 import sys
 import tempfile
@@ -7,9 +7,12 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from app import folder_dialog, models
+from app import models
 from app.folder_dialog import Busy, Dialog, Trouble
+from macos import desktop
 
 FOLDER = "D:\\Mod\u00e8les \u6a21\u578b"
 AT_WORK = "import time; time.sleep(60)"
@@ -31,6 +34,7 @@ def until(true, seconds=10.0):
         time.sleep(0.01)
 
 
+@unittest.skipUnless(sys.platform == "win32", "Windows only")
 class TheProgram(unittest.TestCase):
     def test_the_folder_as_windows_names_it(self):
         self.assertEqual(stand_in(says({"folder": FOLDER})).choose("t"), FOLDER)
@@ -65,7 +69,12 @@ class TheProgram(unittest.TestCase):
         first.join(10)
         self.assertEqual(said, [None])
         self.assertIsNotNone(process.poll())
-        self.assertIsNone(dialog.choose("t"))
+        again = threading.Thread(target=lambda: said.append(dialog.choose("t")), daemon=True)
+        again.start()  # (a quit that did not go through: the next one opens)
+        until(lambda: dialog._process is not None)
+        dialog.close()
+        again.join(10)
+        self.assertEqual(said, [None, None])
 
 
 class Asked:
@@ -106,8 +115,27 @@ class TheRequest(unittest.TestCase):
         self.assertEqual(dialog.times, 0)
 
     def test_what_went_wrong_is_said(self):
-        for fault, words in ((folder_dialog.Busy(), models.CHOOSING), (folder_dialog.Trouble(), models.NO_DIALOG)):
+        for fault, words in ((Busy(), models.CHOOSING), (Trouble(), models.NO_DIALOG)):
             self.assertEqual(self.ask(Asked(fault=fault)), (409, {"error": words}))
+
+    def test_the_mac_app_answers_it_like_every_other_change_of_the_models(self):
+        said = [desktop.model_page(None, "POST", f"/api/models/{act}", {}, None)
+                for act in ("folders", "choose")]
+        self.assertEqual(said[0][0], 409)
+        self.assertEqual(said[0], said[1])
+
+    def test_only_a_page_at_a_windows_pc_is_told_that_it_can_choose(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder)
+            of = models.Models(data, outside=models.Outside(looks=dict, dialog=Asked()))
+            with patch.object(of, "_offers", return_value=[]):
+                for asker, can in ((None, True), (object(), False)):
+                    said = of.answer("GET", "/api/models/list", None, asker)[1]
+                    self.assertIs(said["can_choose"], can)
+            mac = SimpleNamespace(models=of, data=data)
+            said = desktop.model_page(mac, "GET", "/api/models/list", None, None)
+        self.assertEqual(said[0], 200)
+        self.assertNotIn("can_choose", said[1])
 
 
 if __name__ == "__main__":

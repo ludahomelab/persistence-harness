@@ -38,7 +38,7 @@ async function trainingNodes() {
       under: now.model ? null : lineBelow("This archive does not say which model answers now.") }),
     cloudRow("Include my messages to the model", mine, { about: "Off: your messages are left out wherever the model was shown them, also inside the results of tools and in text carried over from an earlier context.",
       under: lineBelow("The model's own replies may still quote your messages, also when this is off.") }),
-    now.peer && cloudRow("Include the other AI's texts", other, { about: "Texts that an AI in another harness sent to this one. Off: they are left out wherever the model was shown them. On: they are given only as what a tool gave back, never as this model's own words." }),
+    now.peer && cloudRow("Include the other AI's texts", other, { about: "Texts that the other model of a pair, or an AI in another harness, sent to this one. Off: they are left out wherever the model was shown them. On: they are given only as what it was shown, never as this model's own words." }),
     el("div", { class: "row" }, make));
 
   // What was counted belongs to the choices it was made with.

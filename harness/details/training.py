@@ -54,7 +54,7 @@ class NoSpace(Exception):
 class Options:
     """`first`, `last`: a range of contexts, None for no limit. `every_model`: also replies of
     another model than the one that wrote the newest reply. `messages`: with the owner's own.
-    `peer`: with the texts another AI sent, as what a tool gave back (peer_words.py)."""
+    `peer`: with the texts another AI sent, as what the model was shown (peer_words.py)."""
 
     first: int | None = None
     last: int | None = None
@@ -119,7 +119,9 @@ def overview(db: sqlite3.Connection) -> dict[str, Any]:
             return {"contexts": 0, "first": None, "last": None, "model": None, "models": [], "peer": False}
         count, first, last = db.execute("SELECT COUNT(*), MIN(no), MAX(no) FROM contexts").fetchone()
         models = Models(db, missing)
-        peer = db.execute("SELECT 1 FROM items WHERE kind=? LIMIT 1", (A.PEER_IN,)).fetchone()
+        peer = db.execute(
+            "SELECT 1 FROM items WHERE kind IN (?,?) LIMIT 1", (A.LINK_IN, A.PEER_IN)
+        ).fetchone()
     names = sorted({_name(stamp) for stamp in models.stamps.values() if stamp})
     return {"contexts": count, "first": first, "last": last, "model": models.now_name, "models": names,
             "peer": peer is not None}
@@ -132,10 +134,18 @@ _WORD = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]|[^\W_\u3040-\u30f
 _ITEM = re.compile(r"\bitems? (\d+)")
 _QUOTED = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 _HEADING = re.compile(r"^\[message, item \d+, [^\]\n]*\]$", re.MULTILINE)
+_CHANNEL = re.compile(r"(?:\A|(?<=\n\n))\[message on the channel, item \d+, [^\]\n]*\]$", re.MULTILINE)
 _POST = re.compile(r"\bpost\s+read\b|Post/(?:read|inbox)\b")
 ROW = 8  # this many words in a row, as in a message, are taken to be from it
 FEW = 3  # a message of fewer words is known only beside its item number
 GAP = 3
+
+
+def of_the_channel(mail: str) -> tuple[str, str]:
+    """The messages with a time line in two: the owner's, and after them those of the other model of
+    a pair (peer_messages.py)."""
+    first = _CHANNEL.search(mail)
+    return (mail[: first.start()].rstrip("\n"), mail[first.start() :]) if first else (mail, "")
 
 
 def _words(text: str) -> list[tuple[str, int, int]]:
@@ -221,7 +231,8 @@ class OwnMessages:
     def of_line(self, text: str) -> str:
         """A line of the harness's own, with the messages that came with it."""
         shown, mail = wake.split_mail(text)
-        return self.left_out(shown) + (f"\n\n{NO_MESSAGE}" if mail else "")
+        owners, others = of_the_channel(mail)
+        return "\n\n".join(filter(None, (self.left_out(shown), owners and NO_MESSAGE, others)))
 
 
 # ---- one context, as it was recorded
@@ -885,7 +896,7 @@ def _readme_peer(export: _Export) -> str:
     """Only for a run that another AI wrote to."""
     if export.theirs is None:
         return ""
-    shown = "included, only as what a tool gave back" if export.options.peer else "left out"
+    shown = "included, only as what the model was shown" if export.options.peer else "left out"
     return (
         f"  Texts from another AI: {shown}\n"
         "  Parts of replies that repeat another AI's words, always left out: "

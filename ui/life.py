@@ -27,6 +27,7 @@ from collections.abc import Callable
 from contextlib import ExitStack, closing, contextmanager, suppress
 from dataclasses import dataclass, fields
 from functools import partial
+from itertools import takewhile
 from pathlib import Path
 from typing import Any, Optional
 
@@ -74,6 +75,7 @@ from harness.loop import (
 from harness.mail_files import FilesRefused
 from harness.model import FOR_MESSAGE
 from harness.naming import AT_ONCE_BEGINS, TOOLS_RENAMED, both, unsaid
+from harness.peer_messages import NOT_SENT_RECORD, OWNER_SEES_IN, OWNER_SEES_OUT, UNSENT
 from harness.post import door_problem, entry_of
 from harness.power import (
     HARNESS_RECORD,
@@ -87,7 +89,7 @@ from harness.power import (
     place_doubt,
     read_record,
 )
-from harness.progress import beat_age
+from harness.progress import GRACE_SECONDS, beat_age
 from harness.startguard import build_refusal, start_refused
 
 from . import message_files
@@ -137,6 +139,7 @@ START_ANSWER_SECONDS = 3.0
 START_SETTLES_SECONDS = 2.0
 START_WATCH_SECONDS = 600
 START_LINES = 15
+ENGINE_DOWN, ENGINE_READY = "the model server could not be started", "model server ready after "
 _START_READ = threading.Lock()
 OWNER_LOG_TAIL_BYTES = 256 * 1024
 
@@ -186,7 +189,7 @@ def _detached(command, *, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, e
     return submit(0)
 
 
-def start_output(output) -> list[str]:
+def start_output(output, lines: int = START_LINES) -> list[str]:
     """Read independently of the writer, even after a fast failure."""
     if output is None:
         return []
@@ -198,7 +201,16 @@ def start_output(output) -> list[str]:
             text = output.read(TAIL_BYTES).decode("utf-8", "replace")
     except (OSError, ValueError):
         return ["Startup output unavailable."]
-    return harmless(text.replace("\r\n", "\n")).splitlines()[-START_LINES:]
+    return harmless(text.replace("\r\n", "\n")).splitlines()[-lines:]
+
+
+def engine_said(output) -> list[str]:
+    """Why the engine of the model did not start, as the harness wrote it last: what became of it
+    and the end of its own log. Nothing if it started since."""
+    _, found, said = "\n".join(start_output(output, TAIL_BYTES)).rpartition(f"{ENGINE_DOWN}: ")
+    if not found or ENGINE_READY in said:
+        return []
+    return list(takewhile(lambda line: f"{ENGINE_DOWN};" not in line, said.splitlines()))
 
 
 def start_command(script: Path, folder: Path, generation: str | None = None) -> str | list[str]:
@@ -396,7 +408,7 @@ def start_runner(folder: Path, output: Path) -> tuple[Any, Optional[Path]]:
 
 
 _KNOWN_KINDS = (A.THOUGHT, A.CUT_REPLY, A.ACTION, A.OBSERVATION, A.WAKE, A.RECALL, A.MAIL_IN,
-                A.MAIL_OUT, A.JOURNAL, A.NOTE_EDIT, A.PEER_IN, A.PEER_OUT)
+                A.MAIL_OUT, A.PEER_IN, A.PEER_OUT, A.JOURNAL, A.NOTE_EDIT, A.LINK_IN, A.LINK_OUT)
 GROUPS: dict[str, tuple[str, str]] = {
     "thinking": ("Thinking", "(kind='thought' AND json_extract(meta, '$.thinking') IS NOT NULL)"),
     "wrote": ("Said (not sent to you)", "((kind='thought' AND json_extract(meta, '$.thinking') IS NULL) "
@@ -404,8 +416,8 @@ GROUPS: dict[str, tuple[str, str]] = {
     "did": ("Actions", "kind='action'"),
     "came_back": ("Results", "kind='observation'"),
     "shown": ("Shown by the harness", "kind IN ('wake', 'recall')"),
-    "mail": ("Messages", "kind IN ('mail_in', 'mail_out')"),
-    "peer": ("Texts of another AI", "kind IN ('peer_in', 'peer_out')"),
+    "mail": ("Messages", "kind IN ('mail_in', 'mail_out', 'peer_in', 'peer_out')"),
+    "link": ("Texts of another AI", "kind IN ('link_in', 'link_out')"),
     "journal": ("Journal", "kind='journal'"),
     "notes": ("Notes", "kind='note_edit'"),
     "records": ("Harness records", f"kind NOT IN ({', '.join(repr(k) for k in _KNOWN_KINDS)})"),
@@ -449,6 +461,7 @@ TOOL_WORDS = {
     "pause": "paused",
     "set_alarm": "set an alarm",
     "send_mail": "wrote to {who}",
+    "send_message": "wrote to the other model",
     "web_search": "searched the web",
     "read_page": "opened a page",
     "link_send": "wrote to the AI in another harness",
@@ -509,6 +522,18 @@ def _meta(row: Any) -> dict:
         return {}
 
 
+def _tools_said(text: str) -> str:
+    """The record of the tools sent with a request, for the page: their names first, then as it was sent."""
+    try:
+        tools = json.loads(text).get("tools", [])
+        names = [str(tool["function"]["name"]) for tool in tools]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return text
+    if not names:
+        return "No tools in this reply."
+    return f"Its tools: {', '.join(names)}\n\n{text}"
+
+
 def _letter_item(name: str) -> Optional[int]:
     """The item number of a message of the model's in the outbox, from its name (STAMP_ITEM.md)."""
     item = name.rsplit(".", 1)[0].rpartition("_")[2]
@@ -525,12 +550,13 @@ def _group(kind: str, meta: dict) -> str:
         return "thinking" if meta.get("thinking") else "wrote"
     return {A.CUT_REPLY: "wrote", A.ACTION: "did", A.OBSERVATION: "came_back", A.WAKE: "shown",
             A.RECALL: "shown", A.MAIL_IN: "mail", A.MAIL_OUT: "mail", A.JOURNAL: "journal",
-            A.NOTE_EDIT: "notes", A.PEER_IN: "peer", A.PEER_OUT: "peer"}.get(kind, "records")
+            A.PEER_IN: "other_model", A.PEER_OUT: "other_model", A.NOTE_EDIT: "notes",
+            A.LINK_IN: "link", A.LINK_OUT: "link"}.get(kind, "records")
 
 
 def _sort(kind: str, group: str, meta: dict, text: str) -> str:
     """Which of SORTS an item belongs to."""
-    if kind == A.PICTURE:
+    if kind in (A.PICTURE, A.PEER_IN, A.PEER_OUT):
         return "mail"
     if kind == A.SYSTEM and (meta.get("stop") is not None or text.startswith(_STOP_BEGINS)):
         return "stops"
@@ -693,8 +719,8 @@ class Life:
             },
             "no_door": no_door,
             "post": bool(s.post_program) and not disabled,
-            "groups": {k: v[0] for k, v in GROUPS.items() if k != "peer" or self._has_peer()},
-            "sorts": [k for k in SORTS if k != "peer" or self._has_peer()],
+            "groups": {k: v[0] for k, v in GROUPS.items() if k != "link" or self._has_link()},
+            "sorts": [k for k in SORTS if k != "link" or self._has_link()],
             "pictures": not disabled and self.pictures_supported(),
             "files": message_files.facts(self),
             "limits": {
@@ -774,9 +800,10 @@ class Life:
         """Report delivery from the same two records as carried mail. Read pending
         first, so a failure committed between the two reads cannot look like success."""
         items = [self.item_out(r, limit) for r in rows]
-        outgoing = [item for item in items if item["kind"] == A.MAIL_OUT]
+        outgoing = [item for item in items if item["kind"] in (A.MAIL_OUT, A.PEER_OUT)]
         if outgoing:
             pending = set(self._pending_out())
+            pending |= {m["item"] for m in self.state.get(UNSENT) or []}
             failures = self.db.rows(
                 "SELECT text FROM items WHERE id > ? AND kind=? AND source=? "
                 "AND text LIKE 'the message in item % could not be %'",
@@ -784,7 +811,8 @@ class Life:
                 A.SYSTEM,
                 A.HARNESS,
             )
-            failed = {int(m[1]) for r in failures if (m := _NOT_POSTED.match(r["text"]))}
+            failed = {int(m[1]) for r in failures if (
+                m := _NOT_POSTED.match(r["text"]) or NOT_SENT_RECORD.fullmatch(r["text"]))}
             for item in outgoing:
                 if item["id"] in failed:
                     item["delivery"] = "failed"
@@ -803,6 +831,8 @@ class Life:
         files = message_files.of_item(self, kind, meta) if kind in (A.MAIL_IN, A.MAIL_OUT) else []
         if files:
             text = text[: meta.get("typed")]
+        if meta.get("api_tools"):
+            text = _tools_said(text)
         shown, cut = clip(text, limit)
         out: dict[str, Any] = {"id": row["id"], "ts": row["ts"], "ctx": row["context_no"],
                                "kind": kind, "source": row["source"], "group": _group(kind, meta),
@@ -815,8 +845,11 @@ class Life:
             if meta.get("tool_use_id"):
                 out["call_id"] = meta["tool_use_id"]
             out["tool"] = harmless(str(meta.get("tool", text.partition(" ")[0])))
-        if kind == A.OBSERVATION and meta.get("is_error"):
-            out["error"] = True
+        if kind == A.OBSERVATION:
+            if meta.get("tool"):
+                out["tool"] = harmless(str(meta["tool"]))
+            if meta.get("is_error"):
+                out["error"] = True
         if kind == A.THOUGHT and meta.get("cut"):
             out["cut_off"] = True
         if kind == A.WAKE and (meta.get("description") or meta.get("opening")):
@@ -846,7 +879,7 @@ class Life:
             return TOOL_WORDS.get(name, f"used {name}").replace("{who}", who)
         if kind == A.OBSERVATION:
             where = {A.MACHINE: " from the model's machine", A.WEB: f" from the web ({origin or 'a page'})",
-                     A.PEER: ": a text from another AI"}.get(source, "")
+                     A.LINK: ": a text from another AI"}.get(source, "")
             return f"result{where}" + (": an error" if meta.get("is_error") else "")
         if kind == A.WAKE:
             if meta.get("description"):
@@ -861,8 +894,12 @@ class Life:
         if kind == A.MAIL_OUT:
             return f"message to {who}"
         if kind == A.PEER_IN:
-            return "text from another AI"
+            return OWNER_SEES_IN
         if kind == A.PEER_OUT:
+            return OWNER_SEES_OUT
+        if kind == A.LINK_IN:
+            return "text from another AI"
+        if kind == A.LINK_OUT:
             return "text to another AI"
         if kind == A.JOURNAL:
             return "journal entry"
@@ -988,14 +1025,18 @@ class Life:
                 self._lock_seen = (time.monotonic(), alive)
             return alive
 
-    def live_state(self, now: Optional[float] = None) -> Optional[dict]:
-        """The harness's live state file (when the harness writes one), if fresh."""
-        now = time.time() if now is None else now
+    def _live_file(self) -> Optional[dict]:
         try:
             live = json.loads((self.s.data_dir / LIVE_FILE).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
-        if not isinstance(live, dict):
+        return live if isinstance(live, dict) else None
+
+    def live_state(self, now: Optional[float] = None) -> Optional[dict]:
+        """The harness's live state file (when the harness writes one), if fresh."""
+        now = time.time() if now is None else now
+        live = self._live_file()
+        if live is None:
             return None
         updated = live.get("updated")
         requested = self._awaiting_start
@@ -1085,7 +1126,7 @@ class Life:
             "state": state,
             "state_words": words,
 
-            "starting_since": (live.get("since") if live and live.get("state") == "starting" else requested)
+            "starting_since": (requested or (live.get("since") if live and live.get("state") == "starting" else None))
             if state == "starting" else None,
             "waits_for": waits_for,
             "self_stop": {"reason": harmless(str(st.get("stopped"))),
@@ -1118,7 +1159,8 @@ class Life:
         requested = self._awaiting_start
         if requested is not None:
             return self._active_since(live, requested)
-        if live and (time.time() if now is None else now) - live["updated"] <= LIVE_STALE_SECONDS:
+        held = live and live["state"] == "pc_in_use"
+        if live and not held and (time.time() if now is None else now) - live["updated"] <= LIVE_STALE_SECONDS:
             return self._active_since(live, 0)
         if live and live["state"] in ("stopped", "ended"):
             return False
@@ -1173,12 +1215,12 @@ class Life:
         control = Control(self.s.control_dir)
         return {"emergency": control.emergency(), "stop": control.stop_request()}
 
-    def _has_peer(self) -> bool:
+    def _has_link(self) -> bool:
         """Only a run that was ever connected to another AI has a filter for its texts."""
         if self.db.waiting:
             return False
         return bool(self.state.get(OFFERED)) or self.db.one(
-            "SELECT 1 FROM items WHERE kind IN (?,?) LIMIT 1", A.PEER_IN, A.PEER_OUT
+            "SELECT 1 FROM items WHERE kind IN (?,?) LIMIT 1", A.LINK_IN, A.LINK_OUT
         ) is not None
 
     def _held(self) -> bool:
@@ -1322,6 +1364,9 @@ class Life:
                             "starting": "starting"}.get(out["what"], harmless(out["what"]))
             if out["what"] == "writing" and out.get("call"):
                 out["words"] = f"writing an action: {out['call']}"
+            if out["what"] == "waiting" and live.get("reply_turn"):
+                # (the other of two models is answering: the two take turns)
+                out.update(what="reply_turn", words="Waiting for its turn")
             return out
         if not running:
             return {"what": "stopped", "words": "nothing: the harness is not running"}
@@ -1503,7 +1548,7 @@ class Life:
         told = self.state.get(mailbox.TOLD, {})
         return {
             "mail_mark": json.dumps([unread, waiting, newest, names, pending, told]),
-            "pending_out": pending,
+            "pending_out": pending + [m["item"] for m in self.state.get(UNSENT) or []],
             "unread": len(names),
         }
 
@@ -2000,7 +2045,8 @@ class Life:
         """A start that is over and did not work, or hangs (`hangs`: for so many minutes): in plain
         words what happened and what to press. The emergency stop ends every run on the PC, so it
         is named only where this run's own machine came up and was left on, or its launch hangs.
-        What the launch said stays in `lines`, which the page shows under Details."""
+        What the launch said stays in `lines`, which the page shows under Details. `says_do`: the
+        words name what to press."""
         said = "\n".join(lines)
         clear = "Press Emergency stop (it ends all runs on this PC) to clear what is left, then Start. "
         vm = self.s.world == "vm"
@@ -2018,7 +2064,8 @@ class Life:
             words = f"The model has not started after {hangs} minutes. " + (clear if vm else "")
         else:
             words = "The model did not start. "
-        return {"done": True, "ok": False, "lines": lines, "plain": words + "Details say why."}
+        return {"done": True, "ok": False, "lines": lines, "plain": words + "Details say why.",
+                "says_do": "Start" in words}
 
     def power_start_progress(self) -> dict:
         """Report the launch separately from confirmed model activity."""
@@ -2043,6 +2090,11 @@ class Life:
                 "ok": True,
                 "lines": [head, "The run has started. Its thinking is stopped until Start."],
             }
+        down = live and live.get("state") == "model_down" and live["updated"] >= requested
+        if down and (said := engine_said(output)):
+            return {"done": True, "ok": False, "lines": said, "engine": True,
+                    "plain": "The engine of the model did not start. Details say why. "
+                             "It is tried again by itself until you press Stop."}
         lines = [head, *start_output(output)]
         if locked:
             done = code is not None or time.monotonic() - began > START_WATCH_SECONDS
@@ -2060,10 +2112,11 @@ class Life:
             if done and self._called_off():
                 return self._start_called_off(answer["lines"], requested)
             if done:
-                answer["plain"] = "It is not confirmed that the model started. Stop ends it; Details say more."
+                answer["plain"] = "It is not confirmed that the model started. Stop ends it. Details say more."
+                answer["says_do"] = True
             return answer
         if code is not None and self.state.get("stopped"):
-            return {"done": True, "ok": False, "see": "alerts",
+            return {"done": True, "ok": False, "see": "alerts", "says_do": True,
                     "lines": lines + [f"The launch command ended (exit code {code}). Model activity was not confirmed."],
                     "plain": "The harness stopped this run itself, and it stays stopped until you allow "
                              "it. Open Alerts: it says why and what to do."}
@@ -2119,6 +2172,32 @@ class Life:
         if held and getattr(self, "_awaiting_start", None) == requested:
             self._awaiting_start = None
         return held
+
+    def taken_up(self) -> bool:
+        """Whether the harness has taken the run up since this window's start. It stays so whatever
+        the run does then: the live file alone is silent through a long pause or a long command.
+        The caller has looked at the lock."""
+        started = getattr(self, "_start", None)
+        return bool(
+            started
+            and self.state.get("alive")
+            and (self.state.get("heartbeat") or 0) >= started[3]
+        )
+
+    def hangs(self, now: float | None = None) -> bool:
+        """Whether a run that was `taken_up` holds its lock and does nothing more. Its process beats
+        all the time. A blocked loop can still beat, but a loop in a pause also writes its heartbeat
+        at every look."""
+        now = time.time() if now is None else now
+        age = beat_age(self.s.data_dir, now)
+        # (a beat from before this start says nothing about it)
+        if age is not None and LIVE_STALE_SECONDS < age <= now - self._start[3]:
+            return True
+        live = self._live_file() or {}
+        if live.get("state") not in ("waiting", "paused") or live.get("reply_turn"):
+            return False
+        looked = max(live.get("updated") or 0, self.state.get("heartbeat") or 0)
+        return now - looked > self.s.poll_seconds + GRACE_SECONDS
 
     def _called_off(self) -> bool:
         """Whether a stop of any kind was counted since this window's start."""
