@@ -18,6 +18,9 @@ class ARunWithoutAConnection(unittest.TestCase):
     def lived(self):
         self.loop.step(say(text("I begin.")))
         self.loop.call("pause", minutes=5)
+        self.side.clock.now += 61
+        self.loop.call("archive_search", query="anything")  # (the short line of the time follows it)
+        self.assertRegex(self.loop.seen(), r'"\[time: [^;\]]+\]"')
         self.loop.next_context()
 
     def test_the_model_has_nothing_of_it(self):

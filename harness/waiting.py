@@ -346,7 +346,8 @@ class Waiting:
         if shown is not None and 0 <= now - shown < every:
             return []
         self.store.set(TIME_SHOWN_KEY, now)
-        return [f"[time: {wake.fmt_ts(now, self.s.shown_timezone)}]"]
+        link = f"; {wake.NO_LINK_TEXT}" if self.link is not None and self.link.none_waits() else ""
+        return [f"[time: {wake.fmt_ts(now, self.s.shown_timezone)}{link}]"]
 
     def _result_events(self, ctx: int) -> list[dict]:
         """In the result transaction, give an alarm or successful watch its usual

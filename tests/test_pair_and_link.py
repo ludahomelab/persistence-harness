@@ -84,7 +84,10 @@ class BothInOneRun(Three):
             sender, other = (self.A, self.B) if k % 2 == 0 else (self.B, self.A)
             got = self.meanwhile(other, lambda: self.assertEqual(sender.call("send_message", text=f"turn {k}"), "sent"))
             self.assertRegex(got, rf"\n\n\[message on the channel, item \d+, [^]]+\]\nturn {k}$")
-            self.assertNotIn("other AI", got)
+            # The one with a Link is told that no text of the other kind waits, above the message and not as one.
+            line = f"\n{wake.NO_LINK_TEXT}"
+            self.assertEqual(got.count("other AI"), int(other is self.A))
+            self.assertEqual(line in wake.split_mail(got)[0], other is self.A)
             self.assertLess(sum(other.slept), 60)
 
     def test_both_write_at_the_same_time(self):
@@ -193,11 +196,19 @@ class TheTimeAfterResults(unittest.TestCase):
     LINE = "[time: 2027-01-15 08:00 UTC-5]"
 
     def test_it_is_the_clocks(self):
-        self.assertEqual(wake.clock_parts(self.LINE), ("", self.LINE, ""))
-        self.assertEqual(wake.mark_event(self.LINE), f"[automatic event]\n{self.LINE}")
+        for line in (self.LINE, f"{self.LINE[:-1]}; {wake.NO_LINK_TEXT}]"):
+            self.assertEqual(wake.clock_parts(line), ("", line, ""))
+            self.assertEqual(wake.mark_event(line), f"[automatic event]\n{line}")
         for text_ in (f"{self.LINE} and more", f"more\n{self.LINE}", "[time: soon]", f"{self.LINE}\n"):
             self.assertEqual(wake.clock_parts(text_), (text_, "", ""))
             self.assertEqual(wake.mark_event(text_), text_)
+
+    def test_that_no_text_waits_is_the_clocks_in_the_whole_line_too(self):
+        """Otherwise it would reach the model as a message of its own, in the place of a person's."""
+        whole = lambda *said: wake.now_block(123, 60, [], [], [], "UTC", watches=said)  # noqa: E731
+        self.assertEqual(wake.clock_parts(whole(wake.NO_LINK_TEXT)), ("", whole(wake.NO_LINK_TEXT), ""))
+        for said in ("other AI: 1 text not read", f"{wake.NO_LINK_TEXT} or so"):
+            self.assertEqual(wake.clock_parts(whole(said)), ("", whole(), said))
 
     def test_on_each_kind_of_connection(self):
         turn = [{"role": "assistant", "content": [{"type": "tool_use", "id": "s", "name": "shell", "input": {"command": "ls"}}]},
