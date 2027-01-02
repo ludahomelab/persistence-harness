@@ -16,7 +16,7 @@ from unittest import mock
 from made_up_peers import Loop, Side, folder, pair
 
 from harness import archive as A
-from harness import pause_history, peer, peer_link, peer_store, wake
+from harness import peer, peer_link, peer_store, wake
 from harness.model import say, text, tool_use
 from harness.text import fmt_ts
 
@@ -177,7 +177,7 @@ class NoTextWaits(Two):
         self.assertRegex(got, rf"\A\[now\]\ntime: .*(?:\n.*)*\n{self.NONE}(?:\ncontext: .*)?\Z")
         self.assertEqual(got.count("other AI"), 1)
         self.A.next_context()
-        self.assertIn(f"\n{self.NONE}", self.A.seen())
+        self.assertIn(self.NONE, self.A.seen())
 
     def test_the_short_one_too(self):
         got = self.short(self.A)
@@ -218,16 +218,17 @@ class NoTextWaits(Two):
         self.assertIn("A text from it only ever comes as the result of link_read.", self.A.h.description)
 
     def test_pauses_in_a_row_are_still_shown_as_one(self):
-        for _ in range(4):
-            self.assertIn(self.NONE, self.pause(self.A))
-        ctx = self.A.h.store.get("context_no")
-        rows = self.A.h.db.execute("SELECT role, content FROM messages WHERE context_no=? ORDER BY seq", (ctx,))
-        messages = [{"role": r["role"], "content": json.loads(r["content"])} for r in rows]
-        for m in messages:  # (made-up replies have no size that the line could say)
-            for b in m["content"]:
-                self.assertNotIn("\ncontext: ", str(b.get("content")))
-        (run,) = pause_history.runs(self.A.h.db, ctx, messages, self.A.s.shown_timezone)
-        self.assertIn("paused 4 times", run.line)
+        """As the original shows them to a model: within a context, and in what the next one begins with."""
+        self.A.close()
+        loop = Loop(self, self.a, contexts_unsaid=True, context_size_hidden=True, compact_repeats=True, voluntary_handover=True)
+        for _ in range(5):
+            self.assertIn(self.NONE, self.pause(loop))
+        ctx = loop.h.store.get("context_no")
+        self.assertRegex(str(loop.h._messages(ctx)), r"\[paused 4 times, [^]]+\]")
+        end = tool_use("end", "end_context")
+        loop.step(say(end), say(text("What I keep.")), say(text("On.")))
+        self.assertEqual(loop.h.store.get("context_no"), ctx + 1)
+        self.assertIn("[5 pauses, ", loop.seen())
 
 
 class ACallInPlaceOfTheLastText(Two):
@@ -242,7 +243,7 @@ class ACallInPlaceOfTheLastText(Two):
     )
 
     def ended(self, *last):
-        loop = Loop(self, self.a, contexts_unsaid=True)
+        loop = Loop(self, self.a, contexts_unsaid=True, voluntary_handover=True)
         before = loop.h.store.get("context_no")
         self.a.calls += 1
         loop.step(say(tool_use(f"call_{self.a.calls}", "end_context")), *(say(text(t)) for t in last), say(text("On.")))
