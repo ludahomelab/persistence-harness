@@ -383,14 +383,18 @@ HIDE_PENDING_ALARMS = -1
 
 _TIME = r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}"
 _ZONE = r" UTC(?:[-+][0-9]{1,2}(?::[0-9]{2})?)?"
+# In a run with a Link (peer.py), behind the alarms. Fixed words, so the clock's forms below and in
+# pause_history.py and rollover_runs.py have it as a field that may be there.
+NO_LINK_TEXT = "other AI: no text waiting for link_read"
 _CLOCK = re.compile(
     rf"^\[now\]\ntime: {_TIME}{_ZONE}"
     r"(?:\ntime since your last reply: (?:[0-9]+[sm]|[0-9]+h [0-9]{2}m|[0-9]+d [0-9]+h))?"
     r"(?:\nmail: (?:none|[0-9]+ (?:new|unread))|\npost: [0-9,]+ (?:not read|unread messages?))?"
     rf"(?:\nalarms: (?:none set|[1-9][0-9]* set, next due {_TIME}(?::[0-9]{{2}})?{_ZONE}))?"
+    rf"(?:\n{NO_LINK_TEXT})?"
     r"(?=\n|\Z)", re.MULTILINE
 )
-_TIME_ALONE = re.compile(rf"\[time: {_TIME}{_ZONE}\]")  # (waiting._clock_lines: a text of its own)
+_TIME_ALONE = re.compile(rf"\[time: {_TIME}{_ZONE}(?:; {NO_LINK_TEXT})?\]")  # (waiting._clock_lines: a text of its own)
 
 
 def clock_parts(text: str) -> tuple[str, str, str]:

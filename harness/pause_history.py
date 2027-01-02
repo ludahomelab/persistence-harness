@@ -21,7 +21,7 @@ _COUNTER = re.compile(r"\ncontext: [0-9][0-9,]* tokens after your last reply(?=\
 _PLAIN = re.compile(
     rf"\[now\]\ntime: (?P<time>{_TIME}{_ZONE})\ntime since your last reply: "
     r"(?:[0-9]+[sm]|[0-9]+h [0-9]{2}m|[0-9]+d [0-9]+h)"
-    rf"(?:\n(?P<alarm>{_ALARMS}))?(?:{_COUNTER.pattern})?"
+    rf"(?:\n(?P<alarm>{_ALARMS}))?(?:\n{wake.NO_LINK_TEXT})?(?:{_COUNTER.pattern})?"
 )
 _PAIR = 2
 

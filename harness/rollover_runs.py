@@ -13,6 +13,7 @@ from . import archive as A
 from .model import KEPT
 from .text import fmt_ts_seconds
 from .tools import ToolResult
+from .wake import NO_LINK_TEXT
 
 _TIME = r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}"
 _ZONE = r" UTC(?:[-+][0-9]{1,2}(?::[0-9]{2})?)?"
@@ -23,6 +24,7 @@ _CLOCK = re.compile(
     r"(?P<mail>\nmail: (?:none|[0-9]+ unread))?"
     rf"(?P<alarms>\nalarms: (?:none set|[1-9][0-9]* set, next due "
     rf"{_TIME}(?::[0-9]{{2}})?{_ZONE}))?"
+    rf"(?:\n{NO_LINK_TEXT})?"
     r"(?:\ncontext: [0-9][0-9,]* tokens after your last reply"
     r"(?P<eligible>; it can be ended from here)?)?"
 )

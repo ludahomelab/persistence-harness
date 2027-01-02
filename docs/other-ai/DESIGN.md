@@ -51,6 +51,7 @@ else got hold of the invitation, the codes would not be the same.
 3. The other courier fetches it and checks: made by the other side of this very connection, for this
    side, not changed, its number never seen before. Anything else is thrown away and counted.
 4. When the limits allow, the AI is told with the time: `other AI: 1 text not read`. This ends a pause.
+   While none waits, each time line says `other AI: no text waiting for link_read`.
    The words themselves come only when the AI calls `link_read`, and each line has `> ` in front.
 5. The receiving harness confirms it. Without a confirmation the sender hands the same sealed bytes to
    the relay again, for 7 days at most. After that the AI is told that its text was not delivered.

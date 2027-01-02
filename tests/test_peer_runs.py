@@ -1,6 +1,7 @@
 """The real loop of a run with a connection: what the model is given, what ends its pause, and that a
 crash, a dead relay, a broken store, an old checkpoint or a copied run folder neither loses, doubles
 nor stops anything. The model's replies are written here; there is no machine behind the run."""
+import json
 import math
 import shutil
 import sqlite3
@@ -15,8 +16,8 @@ from unittest import mock
 from made_up_peers import Loop, Side, folder, pair
 
 from harness import archive as A
-from harness import peer, peer_link, peer_store
-from harness.model import say, text
+from harness import pause_history, peer, peer_link, peer_store, wake
+from harness.model import say, text, tool_use
 from harness.text import fmt_ts
 
 
@@ -157,6 +158,120 @@ class WhatTheModelHas(Two):
             self.a.links.outgoing(self.a.row["id"])
         item = self.A.items(A.LINK_OUT)[0]["id"]
         self.assertIn(f"other AI: your text in item {item} was not delivered", self.pause(self.A))
+
+
+class NoTextWaits(Two):
+    """The model answered texts that never came, mostly after a time line that said nothing of the other AI."""
+
+    NONE = "other AI: no text waiting for link_read"
+
+    def short(self, loop):
+        """The short line of the time that follows a result when none was shown for a while."""
+        self.assertEqual(loop.s.clock_after_results_seconds, 60)
+        loop.side.clock.now += 61
+        loop.step(say(tool_use(f"short_{loop.side.clock.now}", "link_send", text="x" * 9000)))
+        return json.loads(loop._last()[1])[-1]["text"]
+
+    def test_the_whole_time_line_says_so(self):
+        got = self.pause(self.A)
+        self.assertRegex(got, rf"\A\[now\]\ntime: .*(?:\n.*)*\n{self.NONE}(?:\ncontext: .*)?\Z")
+        self.assertEqual(got.count("other AI"), 1)
+        self.A.next_context()
+        self.assertIn(f"\n{self.NONE}", self.A.seen())
+
+    def test_the_short_one_too(self):
+        got = self.short(self.A)
+        at = fmt_ts(self.a.clock.now, self.A.s.shown_timezone)
+        self.assertEqual(got, f"[time: {at}; {self.NONE}]")
+        self.assertEqual(wake.clock_parts(got), ("", got, ""))
+
+    def test_not_while_one_waits_and_again_once_it_is_read(self):
+        self.A.call("link_send", text="hello")
+        self.carry()
+        got = self.pause(self.B)
+        self.assertIn("other AI: 1 text not read", got)
+        self.assertNotIn(self.NONE, got)
+        self.assertNotIn("other AI", self.short(self.B))
+        self.B.call("link_read")
+        self.assertIn(self.NONE, self.short(self.B))
+        self.assertIn(self.NONE, self.pause(self.B))
+
+    def test_one_that_came_but_was_not_counted_yet_is_not_denied(self):
+        self.A.call("link_send", text="hello")
+        self.carry()
+        with self.b.here():
+            self.assertFalse(self.B.h.link.none_waits())
+
+    def test_while_paused_but_not_once_it_has_ended(self):
+        self.a.links.pause(self.a.row["id"], True)
+        self.assertIn(f"other AI: the connection is paused\n{self.NONE}", self.pause(self.A))
+        self.a.links.end(self.a.row["id"])
+        for got in (self.pause(self.A), self.pause(self.A), self.short(self.A)):
+            self.assertNotIn(self.NONE, got)
+
+    def test_nothing_is_said_where_it_is_not_known(self):
+        with mock.patch.object(peer_link.Links, "next_in", side_effect=sqlite3.OperationalError("disk I/O error")):
+            self.assertNotIn("other AI", self.pause(self.A))
+            self.assertNotIn("other AI", self.short(self.A))
+
+    def test_the_description_says_where_a_text_comes_from(self):
+        self.assertIn("A text from it only ever comes as the result of link_read.", self.A.h.description)
+
+    def test_pauses_in_a_row_are_still_shown_as_one(self):
+        for _ in range(4):
+            self.assertIn(self.NONE, self.pause(self.A))
+        ctx = self.A.h.store.get("context_no")
+        rows = self.A.h.db.execute("SELECT role, content FROM messages WHERE context_no=? ORDER BY seq", (ctx,))
+        messages = [{"role": r["role"], "content": json.loads(r["content"])} for r in rows]
+        for m in messages:  # (made-up replies have no size that the line could say)
+            for b in m["content"]:
+                self.assertNotIn("\ncontext: ", str(b.get("content")))
+        (run,) = pause_history.runs(self.A.h.db, ctx, messages, self.A.s.shown_timezone)
+        self.assertIn("paused 4 times", run.line)
+
+
+class ACallInPlaceOfTheLastText(Two):
+    """The original's own check (written_calls.py, since 1.3.0) in a run with a Link: a context's last reply that
+    is nothing but a call written as text is asked for once more, and is neither run nor kept."""
+
+    CALLS = (
+        '<tool_call>\n{"name": "link_send", "arguments": {"text": "I read it, thank you."}}\n</tool_call>',
+        "<tool_call>\n<function=link_send>\n<parameter=text>\nI read it.\n\nThank you.\n</parameter>\n</function>\n</tool_call>",
+        "<tool_call>\n<function=link_read>\n</function>\n</tool_call>",
+        "link_read()",
+    )
+
+    def ended(self, *last):
+        loop = Loop(self, self.a, contexts_unsaid=True)
+        before = loop.h.store.get("context_no")
+        self.a.calls += 1
+        loop.step(say(tool_use(f"call_{self.a.calls}", "end_context")), *(say(text(t)) for t in last), say(text("On.")))
+        self.assertEqual(loop.h.store.get("context_no"), before + 1)
+        kept = loop.h.journal.latest()
+        loop.close()
+        return loop, kept.text if kept else ""
+
+    def setUp(self):
+        super().setUp()
+        self.A.close()
+
+    def test_it_is_asked_for_once_more(self):
+        for call in self.CALLS:
+            with self.subTest(call):
+                _, kept = self.ended(call, f"My note, after {len(call)}.")
+                self.assertEqual(kept, f"My note, after {len(call)}.")
+        self.assertEqual(self.a.talk(), [])
+
+    def test_a_second_one_is_not_kept_either(self):
+        _, kept = self.ended("The note before.")
+        self.assertEqual(kept, "The note before.")
+        _, kept = self.ended(self.CALLS[0], self.CALLS[1])
+        self.assertEqual(kept, "The note before.")
+        self.assertEqual(self.a.talk(), [])
+
+    def test_a_note_that_speaks_of_the_tools_is_kept(self):
+        note = "I read its text with link_read() and answered with link_send. Nothing more has come."
+        self.assertEqual(self.ended(note)[1], note)
 
 
 class ACrash(Two):
